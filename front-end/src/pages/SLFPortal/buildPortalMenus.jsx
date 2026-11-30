@@ -13,10 +13,11 @@ import {
 import { ORGANIZE_CELLS_ENABLED } from "./constants";
 import embLogo from "../../assets/emblogo.svg";
 import { Text } from "./portalShared";
+import { HolidayGarland, HolidayLogo, HolidaySiderLayer } from "../../components/holiday/HolidayDecor";
 
 export default function buildPortalMenus({
   activeMenu, activeSlfName, collapsed, fetchSupportTickets, getPortalNotificationMeta,
-  isMessageNotification, isMobile, isSupportNotification, markPortalNotificationRead,
+  holidayOn, isMessageNotification, isMobile, isSupportNotification, markPortalNotificationRead,
   markPortalNotificationsRead, notifDetail, openCellOrganizer, portalNotifications,
   portalUnreadCount, portalUser, queueAttentionCount, revealBaselineCard, setActiveMenu,
   setActiveTab, setMessageDrawerOpen, setMobileDrawer, setNotifDetail, setNotificationPanelOpen,
@@ -276,13 +277,15 @@ export default function buildPortalMenus({
   ];
 
   const siderContent = (
-    <div>
+    // Positioned and isolated so the holiday snow layer sits behind the logo and menu.
+    <div style={{ position: "relative", isolation: "isolate", minHeight: "100%" }}>
+      {holidayOn && <HolidaySiderLayer />}
       <div className="portal-sider-logo">
-        <img
-          src={embLogo}
-          alt="EMBR3"
-          style={{ width: 36, marginRight: collapsed && !isMobile ? 0 : 10 }}
-        />
+        <span style={{ display: "inline-flex", marginRight: collapsed && !isMobile ? 0 : 10 }}>
+          <HolidayLogo on={holidayOn}>
+            <img src={embLogo} alt="EMBR3" style={{ width: 36, display: "block" }} />
+          </HolidayLogo>
+        </span>
         {(!collapsed || isMobile) && (
           <div>
             <Text
@@ -302,6 +305,7 @@ export default function buildPortalMenus({
           </div>
         )}
       </div>
+      {holidayOn && <HolidayGarland />}
       <Menu
         mode="inline"
         selectedKeys={[activeMenu]}

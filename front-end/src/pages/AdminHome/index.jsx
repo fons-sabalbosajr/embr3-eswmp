@@ -172,6 +172,9 @@ import { MAP_PRESENTATION, mapPresentationFor } from "../../utils/submissionStat
 import { getStyles } from "./styles";
 import LiveClock from "./LiveClock";
 import DashboardContent from "./DashboardContent";
+import { HeaderLanterns, HolidayGarland, HolidayLogo, HolidaySiderLayer } from "../../components/holiday/HolidayDecor";
+import { useHolidaySeason } from "../../components/holiday/useHolidaySeason";
+import { holidayDecorEnabled } from "../../components/holiday/holidaySeason";
 dayjs.extend(relativeTime);
 
 // Fix default Leaflet marker icons
@@ -206,6 +209,9 @@ export default function AdminHome() {
   const [headerColor, setHeaderColor] = useState("#ffffff");
   const [headerColorDark, setHeaderColorDark] = useState("#141414");
   const [sidebarStyle, setSidebarStyle] = useState("gradient");
+  // Christmas decorations: on from Dec 1 to Jan 6 unless turned off in Settings.
+  const [holidayDecorSetting, setHolidayDecorSetting] = useState(true);
+  const holidayOn = useHolidaySeason(holidayDecorSetting);
   const [portalAnnouncementActive, setPortalAnnouncementActive] = useState(false);
   const [portalAnnouncementModalOpen, setPortalAnnouncementModalOpen] = useState(false);
   const [currentPortalAnnouncement, setCurrentPortalAnnouncement] = useState(null);
@@ -303,6 +309,7 @@ export default function AdminHome() {
         if (data.headerColor) setHeaderColor(data.headerColor);
         if (data.headerColorDark) setHeaderColorDark(data.headerColorDark);
         if (data.sidebarStyle) setSidebarStyle(data.sidebarStyle);
+        setHolidayDecorSetting(holidayDecorEnabled(data));
         syncPortalAnnouncementFlag(data);
         setDriveMaintenanceMode(!!data.driveMaintenanceMode);
       })
@@ -932,6 +939,7 @@ export default function AdminHome() {
               if (s.headerColor) setHeaderColor(s.headerColor);
               if (s.headerColorDark) setHeaderColorDark(s.headerColorDark);
               if (s.sidebarStyle) setSidebarStyle(s.sidebarStyle);
+              setHolidayDecorSetting(holidayDecorEnabled(s));
               syncPortalAnnouncementFlag(s);
             }}
           />
@@ -975,17 +983,21 @@ export default function AdminHome() {
 
   const siderMenu = (
     <>
+      {holidayOn && <HolidaySiderLayer />}
       <div style={s.logo}>
         <Tooltip title={!isMobile && collapsed ? "EMBR3 ESWMP — Ecological Solid Waste Management Pipeline" : ""} placement="right">
-          <img
-            src={embLogo}
-            alt="EMBR3"
-            style={{
-              height: isMobile ? 36 : collapsed ? 32 : 40,
-              marginRight: isMobile ? 10 : collapsed ? 0 : 10,
-              transition: "all 0.2s",
-            }}
-          />
+          <span style={{ display: "inline-flex", marginRight: isMobile ? 10 : collapsed ? 0 : 10, transition: "all 0.2s" }}>
+            <HolidayLogo on={holidayOn}>
+              <img
+                src={embLogo}
+                alt="EMBR3"
+                style={{
+                  height: isMobile ? 36 : collapsed ? 32 : 40,
+                  transition: "all 0.2s",
+                }}
+              />
+            </HolidayLogo>
+          </span>
         </Tooltip>
         {(isMobile || !collapsed) && (
           <div style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.15 }}>
@@ -1007,6 +1019,7 @@ export default function AdminHome() {
           </div>
         )}
       </div>
+      {holidayOn && <HolidayGarland />}
       <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden" }}>
         <Menu
           theme="dark"
@@ -1062,7 +1075,8 @@ export default function AdminHome() {
             trigger={null}
             collapsible
             collapsed={collapsed}
-            style={s.sider}
+            // `isolation` keeps the holiday snow layer behind the logo and menu.
+            style={{ ...s.sider, isolation: "isolate" }}
             width={220}
           >
             {siderMenu}
@@ -1090,6 +1104,8 @@ export default function AdminHome() {
                   : siderColor || "#1a3353",
                 display: "flex",
                 flexDirection: "column",
+                position: "relative",
+                isolation: "isolate",
               },
             }}
             closable={false}
@@ -1119,6 +1135,7 @@ export default function AdminHome() {
               }
               style={{ fontSize: 18, color: isDark ? "#fff" : undefined }}
             />
+            {holidayOn && <HeaderLanterns height={isMobile ? 56 : 64} />}
             <div className="admin-header-right">
               {!isMobile && <LiveClock isDark={isDark} />}
               <Tooltip title="Check SLF portal announcements">

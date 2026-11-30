@@ -4,9 +4,10 @@ import { MenuOutlined, BellOutlined, MessageOutlined, CustomerServiceOutlined } 
 import HeaderClock from "./HeaderClock";
 import PortalNotificationPanel from "./PortalNotificationPanel";
 import { ProfileAvatar } from "../../components/ProfilePhotoEditor";
+import { HeaderLanterns } from "../../components/holiday/HolidayDecor";
 
 export default function PortalHeader({
-  fetchSupportTickets, handleLogout, isMobile, markPortalNotificationsRead, notificationPanelOpen,
+  fetchSupportTickets, handleLogout, holidayOn, isMobile, markPortalNotificationsRead, notificationPanelOpen,
   portalNotificationCounts, portalNotifications, portalUser, setMessageDrawerOpen, setMobileDrawer,
   setNotificationPanelOpen, setPreviousNotifOpen, setProfileModalOpen, setSupportDrawerOpen,
   setSupportTab, stableNotificationMeta, stableOpenNotification, supportTickets, userDisplay,
@@ -38,6 +39,7 @@ export default function PortalHeader({
         )}
         <HeaderClock compact={isMobile} />
       </Space>
+      {holidayOn && <HeaderLanterns height={56} />}
       <Space size={8}>
         <Popover
           trigger="click"
