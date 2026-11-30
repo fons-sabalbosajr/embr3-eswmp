@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   card's top edge. Same season and Settings switch; the pages read the switch
   before showing anything.
 
+### Added — announcement
+- `seeds/seedPortalChristmas2026.js` — portal announcement for the Christmas
+  theme (1 Dec 2026 – 6 Jan 2027, same window as the decorations): what portal
+  users will see, that nothing else changes, and how to stop the snow with
+  Reduce motion. Previews by default; `--apply` publishes it and replaces the
+  active 1.10 announcement. No email is sent.
+
 ## [1.10.0] — 2026-11-25
 
 ### Added — SLF Portal (the six improvements in `Proposed_SLF_Portal_Improvements.pptx`)
