@@ -8,6 +8,7 @@ import secureStorage from "../utils/secureStorage";
 import AuthBrandLogos from "../components/AuthBrandLogos";
 import bgEmb from "../assets/bgemb.webp";
 import "./Auth.css";
+import { AuthHolidayDecor } from "../components/holiday/HolidayDecor";
 import VeraAuthAssistant from "../components/VeraAuthAssistant";
 
 const { Title, Text } = Typography;
@@ -52,6 +53,7 @@ export default function Login() {
       <div className="auth-orb auth-orb-1" />
       <div className="auth-orb auth-orb-2" />
       <div className="auth-orb auth-orb-3" />
+      <AuthHolidayDecor />
 
       <div className="auth-center">
         <div className="auth-brand-header">

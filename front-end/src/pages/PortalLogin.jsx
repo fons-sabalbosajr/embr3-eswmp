@@ -18,6 +18,7 @@ import AuthBrandLogos from "../components/AuthBrandLogos";
 import PinInput from "../components/PinInput";
 import bgEmb from "../assets/bgemb.webp";
 import "./Auth.css";
+import { AuthHolidayDecor } from "../components/holiday/HolidayDecor";
 import VeraAuthAssistant, { reportVeraAuthIssue } from "../components/VeraAuthAssistant";
 
 const { Title, Text } = Typography;
@@ -422,6 +423,7 @@ export default function PortalLogin() {
       <div className="auth-orb auth-orb-1" />
       <div className="auth-orb auth-orb-2" />
       <div className="auth-orb auth-orb-3" />
+      <AuthHolidayDecor />
 
       <div className="auth-center">
         <div className="auth-brand-header">

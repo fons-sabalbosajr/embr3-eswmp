@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { usePrefersReducedMotion } from "./useHolidaySeason";
+import { useHolidaySeason, usePrefersReducedMotion } from "./useHolidaySeason";
+import { useHolidayDecorSetting } from "./useHolidayDecorSetting";
 import "./holiday.css";
 
 // Christmas decorations for the admin and SLF Portal shells: sidebar snow, a
@@ -207,6 +208,64 @@ export function HeaderLanterns({ height = 64 }) {
           {p.render(maxHeight - p.cord * 0.6)}
         </div>
       ))}
+    </div>
+  );
+}
+
+// ── Sign-in pages ───────────────────────────────────────
+
+const AUTH_SNOW_PROPS = { ...SNOW_PROPS, snowflakeCount: 90, radius: [0.8, 3] };
+
+// Long cords from the top of the page, beside the brand header. Wider screens
+// show all three per side; narrower ones fewer (see .auth-holiday-parols).
+const AUTH_PAROLS_LEFT = [
+  { key: "l-star", cord: 70, size: 54, sway: 4.1, render: (h) => <StarParol height={h} fill="#d62828" trim="#ffd166" accent="#2a9d8f" /> },
+  { key: "l-capiz", cord: 28, size: 44, sway: 3.6, render: (h) => <CapizParol height={h} /> },
+  { key: "l-pampanga", cord: 110, size: 60, sway: 4.6, render: (h) => <PampangaParol height={h} /> },
+];
+const AUTH_PAROLS_RIGHT = [
+  { key: "r-pampanga", cord: 40, size: 58, sway: 4.4, render: (h) => <PampangaParol height={h} /> },
+  { key: "r-capiz", cord: 96, size: 44, sway: 3.8, render: (h) => <CapizParol height={h} /> },
+  { key: "r-star", cord: 56, size: 54, sway: 4.0, render: (h) => <StarParol height={h} fill="#2a9d8f" trim="#ffd166" accent="#d62828" /> },
+];
+
+function AuthParolRow({ side, parols }) {
+  return (
+    <div className={`auth-holiday-parols auth-holiday-parols-${side}`}>
+      {parols.map((p, i) => (
+        <div
+          key={p.key}
+          className="holiday-lantern auth-holiday-parol"
+          style={{ animationDuration: `${p.sway}s`, animationDelay: `-${(i * 0.9).toFixed(1)}s`, "--cord": `${p.cord}px` }}
+        >
+          <span className="holiday-lantern-cord auth-holiday-cord" />
+          <span className="holiday-lantern-glow" />
+          {p.render(p.size)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Snow over the page background, parols hanging from the top, and (through
+// holiday.css) a Santa hat on the card's avatar and a garland on its top edge.
+// Place it just before `.auth-center` inside `.auth-page`.
+export function AuthHolidayDecor() {
+  const enabled = useHolidayDecorSetting();
+  const on = useHolidaySeason(enabled);
+  const reducedMotion = usePrefersReducedMotion();
+  if (!on) return null;
+  return (
+    <div className="auth-holiday" aria-hidden="true">
+      {!reducedMotion && (
+        <div className="auth-holiday-snow">
+          <Suspense fallback={null}>
+            <Snowfall {...AUTH_SNOW_PROPS} />
+          </Suspense>
+        </div>
+      )}
+      <AuthParolRow side="left" parols={AUTH_PAROLS_LEFT} />
+      <AuthParolRow side="right" parols={AUTH_PAROLS_RIGHT} />
     </div>
   );
 }
