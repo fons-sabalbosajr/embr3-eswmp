@@ -127,3 +127,103 @@
     animation: none;
   }
 }
+
+/* ── Sign-in pages (AuthHolidayDecor) ───────────────────── */
+/* Above the photo and overlays (z-index 1), below .auth-center (z-index 2). */
+.auth-holiday {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.auth-holiday-snow {
+  position: fixed;
+  inset: 0;
+}
+
+.auth-holiday-parols {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+}
+
+.auth-holiday-parols-left {
+  left: clamp(12px, 4vw, 72px);
+}
+
+.auth-holiday-parols-right {
+  right: clamp(12px, 4vw, 72px);
+}
+
+.auth-holiday-cord {
+  height: var(--cord);
+  background: rgba(214, 186, 130, 0.75);
+}
+
+.auth-holiday-parol .holiday-lantern-glow {
+  width: 70px;
+  height: 70px;
+}
+
+@media (max-width: 1200px) {
+  .auth-holiday-parols-left .auth-holiday-parol:nth-child(3),
+  .auth-holiday-parols-right .auth-holiday-parol:nth-child(1) {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .auth-holiday-parols-left .auth-holiday-parol:nth-child(2),
+  .auth-holiday-parols-right .auth-holiday-parol:nth-child(2) {
+    display: none;
+  }
+}
+
+/* Phones: one small parol per side, short cord, clear of the logos and title. */
+@media (max-width: 576px) {
+  .auth-holiday-parol {
+    --cord: 14px !important;
+    transform-origin: 50% 0;
+    scale: 0.72;
+  }
+  .auth-holiday-parols-left {
+    left: 2px;
+  }
+  .auth-holiday-parols-right {
+    right: 2px;
+  }
+}
+
+/* Santa hat on the card's avatar circle. */
+.auth-holiday ~ .auth-center .auth-avatar {
+  position: relative;
+}
+
+.auth-holiday ~ .auth-center .auth-avatar::after {
+  content: "";
+  position: absolute;
+  width: 40px;
+  height: 35px;
+  left: 21px;
+  top: -19px;
+  transform: rotate(18deg);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 56'%3E%3Cpath d='M8 44 C14 22 30 6 46 8 C54 9 58 18 56 26 C52 20 46 18 42 22 C38 30 40 38 40 44 Z' fill='%23d62828'/%3E%3Cpath d='M40 44 C40 36 38 28 44 22 C48 19 52 21 55 25' fill='none' stroke='%239e1b1b' stroke-width='1.5' opacity='.6'/%3E%3Crect x='4' y='40' width='42' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='56' cy='28' r='6.5' fill='%23fff'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* Garland along the card's top edge, inside the rounded corners. */
+.auth-holiday ~ .auth-center .auth-card::after {
+  content: "";
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: -7px;
+  height: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 14' preserveAspectRatio='none'%3E%3Cpath d='M0 4 Q 15 12 30 4 T 60 4 T 90 4 T 120 4 T 150 4 T 180 4 T 210 4 T 240 4 T 270 4 T 300 4 T 330 4 T 360 4 T 390 4 T 420 4 T 450 4 T 480 4' stroke='%232f6b3a' stroke-width='3.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M0 4 Q 15 12 30 4 T 60 4 T 90 4 T 120 4 T 150 4 T 180 4 T 210 4 T 240 4 T 270 4 T 300 4 T 330 4 T 360 4 T 390 4 T 420 4 T 450 4 T 480 4' stroke='%234e9a5b' stroke-width='1' stroke-dasharray='1 3' fill='none'/%3E%3Ccircle cx='15' cy='9' r='2.4' fill='%23d62828'/%3E%3Ccircle cx='45' cy='9' r='2.4' fill='%23ffd166'/%3E%3Ccircle cx='75' cy='9' r='2.4' fill='%234cc9f0'/%3E%3Ccircle cx='105' cy='9' r='2.4' fill='%23ffd166'/%3E%3Ccircle cx='135' cy='9' r='2.4' fill='%23d62828'/%3E%3Ccircle cx='165' cy='9' r='2.4' fill='%23ffd166'/%3E%3Ccircle cx='195' cy='9' r='2.4' fill='%234cc9f0'/%3E%3Ccircle cx='225' cy='9' r='2.4' fill='%23ffd166'/%3E%3Ccircle cx='255' cy='9' r='2.4' fill='%23d62828'/%3E%3Ccircle cx='285' cy='9' r='2.4' fill='%23ffd166'/%3E%3Ccircle cx='315' cy='9' r='2.4' fill='%234cc9f0'/%3E%3Ccircle cx='345' cy='9' r='2.4' fill='%23ffd166'/%3E%3Ccircle cx='375' cy='9' r='2.4' fill='%23d62828'/%3E%3Ccircle cx='405' cy='9' r='2.4' fill='%23ffd166'/%3E%3Ccircle cx='435' cy='9' r='2.4' fill='%234cc9f0'/%3E%3Ccircle cx='465' cy='9' r='2.4' fill='%23ffd166'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 1;
+}

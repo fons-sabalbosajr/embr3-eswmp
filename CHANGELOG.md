@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dependency `react-snowfall` pinned at exactly `2.4.0` (one dependency, no
   install scripts, 0 audit findings), lazy-loaded so it is only downloaded in
   season. All other artwork is inline SVG in `components/holiday/`.
+- **Christmas decorations on the sign-in pages** (admin and SLF Portal login,
+  sign-up, forgot/reset password, verification update): snow over the page
+  background, parols hanging from the top on both sides of the logos (fewer on
+  narrow screens), a Santa hat on the card's avatar and a garland along the
+  card's top edge. Same season and Settings switch; the pages read the switch
+  before showing anything.
 
 ## [1.10.0] — 2026-11-25
 

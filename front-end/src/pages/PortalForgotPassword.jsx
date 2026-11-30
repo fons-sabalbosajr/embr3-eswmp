@@ -7,6 +7,7 @@ import api from "../api";
 import AuthBrandLogos from "../components/AuthBrandLogos";
 import bgEmb from "../assets/bgemb.webp";
 import "./Auth.css";
+import { AuthHolidayDecor } from "../components/holiday/HolidayDecor";
 import VeraAuthAssistant, { VeraAuthHelpLink, reportVeraAuthIssue } from "../components/VeraAuthAssistant";
 
 const { Title, Text } = Typography;
@@ -229,6 +230,7 @@ export default function PortalForgotPassword() {
       <div className="auth-orb auth-orb-1" />
       <div className="auth-orb auth-orb-2" />
       <div className="auth-orb auth-orb-3" />
+      <AuthHolidayDecor />
 
       <div className="auth-center">
         <div className="auth-brand-header">
