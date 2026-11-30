@@ -1461,6 +1461,20 @@ export default function DeveloperSettings({onSettingsSaved, isDark, isDeveloper 
                       </Form.Item>
                     </Col>
                   </Row>
+
+                  <Divider titlePlacement="left" style={{ fontSize: 13 }}>Holiday Decorations</Divider>
+                  <Row gutter={[16, 0]}>
+                    <Col xs={24} md={8}>
+                      <Form.Item
+                        name="holidayDecorEnabled"
+                        label="Christmas decorations"
+                        valuePropName="checked"
+                        extra="Snow in the sidebar and parols in the header, on both the admin side and the SLF Portal. Shows only from Dec 1 to Jan 6."
+                      >
+                        <Switch checkedChildren="On" unCheckedChildren="Off" />
+                      </Form.Item>
+                    </Col>
+                  </Row>
                 </Card>
 
                 <Card

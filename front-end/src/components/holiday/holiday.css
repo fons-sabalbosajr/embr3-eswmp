@@ -1,0 +1,129 @@
+/* Christmas decorations for the admin and SLF Portal sider and header.
+   Every piece is decorative only: no pointer events, hidden from screen readers. */
+
+/* Sider containers get `isolation: isolate` (set inline where the layer is used)
+   so this layer's negative z-index sits above the sider background but below
+   the logo and menu. */
+.holiday-sider-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.holiday-snow {
+  position: absolute;
+  inset: 0;
+}
+
+.holiday-drift {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 56px;
+}
+
+.holiday-drift svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.holiday-logo {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+
+.holiday-hat {
+  position: absolute;
+  width: 78%;
+  left: 38%;
+  top: -42%;
+  transform: rotate(18deg);
+  pointer-events: none;
+}
+
+.holiday-garland {
+  display: block;
+  width: 100%;
+  height: 14px;
+  margin-top: -7px;
+  margin-bottom: -7px;
+  pointer-events: none;
+  position: relative;
+}
+
+/* Header lanterns: take only the header's leftover width (basis 0, min-width 0)
+   so they can never push the buttons onto a second row. */
+.holiday-lanterns {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.holiday-lantern {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  transform-origin: 50% 0;
+  animation: holiday-sway 3.8s ease-in-out infinite;
+}
+
+.holiday-lantern-cord {
+  width: 1.5px;
+  flex: none;
+  background: #9c7c45;
+}
+
+[data-theme="dark"] .holiday-lantern-cord {
+  background: #a88b55;
+}
+
+.holiday-lantern svg {
+  display: block;
+  overflow: visible;
+}
+
+.holiday-lantern-glow {
+  position: absolute;
+  left: 50%;
+  bottom: 30%;
+  width: 44px;
+  height: 44px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 209, 102, 0.38), rgba(255, 209, 102, 0) 70%);
+  z-index: -1;
+}
+
+.holiday-chase {
+  animation: holiday-chase 2.4s linear infinite;
+}
+
+@keyframes holiday-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50% { transform: rotate(3.5deg); }
+}
+
+@keyframes holiday-chase {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holiday-lantern,
+  .holiday-chase {
+    animation: none;
+  }
+}

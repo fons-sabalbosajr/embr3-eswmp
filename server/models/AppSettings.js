@@ -155,6 +155,9 @@ const appSettingsSchema = new mongoose.Schema(
     siderColorDark: { type: String, default: "#111927" },
     headerColor: { type: String, default: "#ffffff" },
     headerColorDark: { type: String, default: "#141414" },
+    // Christmas decorations on the admin and SLF Portal sider/header. They only
+    // show from Dec 1 to Jan 6 (Asia/Manila); this switch turns them off entirely.
+    holidayDecorEnabled: { type: Boolean, default: true },
 
     // Portal
     portalTitle: { type: String, default: "SLF Generators Portal" },

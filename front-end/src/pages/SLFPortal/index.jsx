@@ -65,6 +65,8 @@ import usePortalBootstrap from "./hooks/usePortalBootstrap";
 import usePortalTours from "./hooks/usePortalTours";
 import useEntryReadiness from "./hooks/useEntryReadiness";
 import PortalOverlays from "./PortalOverlays";
+import { useHolidaySeason } from "../../components/holiday/useHolidaySeason";
+import { holidayDecorEnabled } from "../../components/holiday/holidaySeason";
 export default function SLFPortal() {
   // Functions declared further down that hooks above them call back into.
   // Filled in each render right after each one is declared; read only from
@@ -109,6 +111,8 @@ export default function SLFPortal() {
   const [previousNotifOpen, setPreviousNotifOpen] = useState(false);
   const [notifDetail, setNotifDetail] = useState(null);
   const [portalSettings, setPortalSettings] = useState(null);
+  // Christmas decorations: on from Dec 1 to Jan 6 unless an admin turned them off.
+  const holidayOn = useHolidaySeason(holidayDecorEnabled(portalSettings));
   // Baseline section cards (active / closed / haulers) the operator has FOLDED.
   // ALL folded is the default — the Baseline tab opens as three compact
   // headers. Remembered PER OPERATOR (keyed by their email) in this browser, so
@@ -733,7 +737,7 @@ export default function SLFPortal() {
     notificationDetailModal, openPortalNotification, portalNotificationCounts, siderContent,
     userDisplay, userMenuItems,
   } = buildPortalMenus({
-    activeMenu, activeSlfName, collapsed, fetchSupportTickets, getPortalNotificationMeta,
+    activeMenu, activeSlfName, collapsed, fetchSupportTickets, getPortalNotificationMeta, holidayOn,
     isMessageNotification, isMobile, isSupportNotification, markPortalNotificationRead,
     markPortalNotificationsRead, notifDetail, openCellOrganizer, portalNotifications,
     portalUnreadCount, portalUser, queueAttentionCount, revealBaselineCard, setActiveMenu,
@@ -970,6 +974,7 @@ export default function SLFPortal() {
         <PortalHeader
           fetchSupportTickets={fetchSupportTickets}
           handleLogout={handleLogout}
+          holidayOn={holidayOn}
           isMobile={isMobile}
           markPortalNotificationsRead={markPortalNotificationsRead}
           notificationPanelOpen={notificationPanelOpen}

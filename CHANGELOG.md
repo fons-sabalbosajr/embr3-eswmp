@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Christmas decorations** on the admin and SLF Portal sider and header, shown
+  automatically from Dec 1 to Jan 6 (Asia/Manila): snow falling inside the
+  sidebar, a Santa hat on the EMB logo, a garland under the logo, a snow drift
+  behind the footer, and a row of parols (star, capiz and Pampanga-style)
+  hanging in the header's empty middle. Admins can turn them off in Settings →
+  Theme & Appearance (`holidayDecorEnabled`). Users with reduce motion turned
+  on get still decorations and no snow. Decorations ignore clicks and are hidden
+  from screen readers.
+- Dependency `react-snowfall` pinned at exactly `2.4.0` (one dependency, no
+  install scripts, 0 audit findings), lazy-loaded so it is only downloaded in
+  season. All other artwork is inline SVG in `components/holiday/`.
+
 ## [1.10.0] — 2026-11-25
 
 ### Added — SLF Portal (the six improvements in `Proposed_SLF_Portal_Improvements.pptx`)
