@@ -72,6 +72,7 @@ const {
 } = require("../utils/cellNaming");
 const {
   FACILITY_CELL_UNIT_SELECT,
+  normalizeBaselineScalarUnits,
   prepareBaselineCellEntriesForSave,
   resolveBaselineCellEntriesForRead,
   sanitizeBaselineMov,
@@ -3000,17 +3001,12 @@ async function runSubmitEntries({ entries, submittedBy, req, idempotencyKey = nu
     saved.push(doc);
   }
 
-  // The unit the portal DECLARED on this submission becomes the facility's declared
-  // waste-volume unit, so the admin side reads the same unit the operator chose.
-  {
-    const withUnit = saved.find((s) => s.slfGenerator && (s.baselineUnit || s.totalVolumeAcceptedUnit));
-    if (withUnit) {
-      await syncFacilityDeclaredUnit(
-        withUnit.slfGenerator,
-        withUnit.baselineUnit || withUnit.totalVolumeAcceptedUnit,
-      );
-    }
-  }
+  // A portal submission NEVER re-declares the facility's unit. It used to: the
+  // submission's baselineUnit was written back onto the facility. The unit is the
+  // admin's to set (amended ECC → SLF Data Table, behind the global-unit lock and
+  // its audit), and a portal tab still holding the previous unit could quietly
+  // undo that change. Each submission keeps its own per-truck units, and every
+  // read path converts from them.
 
   // Waste that just landed in a cell has to reach the facility's occupancy NOW.
   // This used to run ONLY when someone opened Organize Cells, so between a
@@ -3619,7 +3615,11 @@ router.get("/baseline/:slfName", async (req, res) => {
     // the old requested flag would re-show "Pending" next to an unlocked form.
     const baselineUpdateRequested = !baselineUpdateApproved && anyFlag("baselineUpdateRequested");
 
-    res.json({
+    // Every scalar figure is returned in the facility's CURRENT declared unit
+    // (converted, never relabelled), so an admin unit change — e.g. an amended ECC
+    // moving the SLF from tons to m³ — reaches the portal without anyone re-saving
+    // the baseline. The cell entries below get the same treatment.
+    res.json(normalizeBaselineScalarUnits({
       baselineUnit,
       isDummy: latest.isDummy === true,
       lguCompanyName: valueOf("lguCompanyName"),
@@ -3660,7 +3660,7 @@ router.get("/baseline/:slfName", async (req, res) => {
       baselineUpdateApproved,
       baselineUpdateRequested,
       savedAt: latest.updatedAt || latest.createdAt,
-    });
+    }, facilityForCells));
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
     res.status(500).json({ message: "Server error", error: error.message });
@@ -3806,6 +3806,8 @@ router.get("/baselines", optionalAuth, cacheJson(baselinesCacheKey, 120000), asy
       if (!facility) return;
       row.activeCellEntries = resolveBaselineCellEntriesForRead(row.activeCellEntries, facility);
       row.closedCellEntries = resolveBaselineCellEntriesForRead(row.closedCellEntries, facility);
+      // ...and the scalar figures in the facility's declared unit, as the portal read does.
+      Object.assign(row, normalizeBaselineScalarUnits(row, facility));
     });
     const merged = mergeBaselineRowsByFacility(results, facilities).sort((a, b) =>
       String(a.slfName || "").localeCompare(String(b.slfName || "")),
@@ -10172,6 +10174,10 @@ router.patch("/portal-save-baseline/:slfName", optionalAuth, requirePortalRule("
     ENTRY_UNIT_FIELDS.forEach((field) => {
       if (fieldMap[field]) fieldMap[field] = normalizeVolumeUnit(fieldMap[field], baselineFallbackUnit);
     });
+    // The scalar figures are stored in the facility's declared unit, like the cell
+    // entries above — so the baseline container can never carry a unit the admin
+    // has since changed (that stale label is what kept the portal on "tons").
+    Object.assign(fieldMap, normalizeBaselineScalarUnits(fieldMap, saveFacility));
     for (const [k, v] of Object.entries(fieldMap)) {
       if (v !== undefined) updateFields[k] = v;
     }
@@ -10193,6 +10199,9 @@ router.patch("/portal-save-baseline/:slfName", optionalAuth, requirePortalRule("
       } else {
         const raw = updateFields.totalVolumeAccepted;
         delete updateFields.totalVolumeAccepted; // preserve the stored value
+        // ...together with the unit it was stored in. Relabelling a preserved
+        // figure would silently reinterpret it (2,121.35 tons read as m³).
+        delete updateFields.totalVolumeAcceptedUnit;
         writeLog("info", "baseline.total_volume.preserved", {
           message: `Preserved existing Total Volume Accepted for "${slfName}" — incoming value was empty/non-numeric on a partial baseline save`,
           user: submittedBy || slfName,

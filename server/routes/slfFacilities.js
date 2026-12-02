@@ -50,6 +50,65 @@ function incomingGlobalUnit(update) {
   return "";
 }
 
+/**
+ * After an admin changes a facility's unit, convert the facility's baseline
+ * CONTAINERS (the truck-less records the portal saves its baseline to) into the
+ * new unit — Total Volume Accepted, the flat volumes and the cell entries — and
+ * relabel them. Quantity-preserving, so occupancy totals do not move.
+ *
+ * Reads already convert on the fly (GET /data-slf/baseline, /baselines); this
+ * keeps the stored records honest too, for exports and anything reading them raw.
+ * Submissions are NOT touched: each truck carries its own measured unit.
+ * Best-effort: a failure here must never fail the admin's facility save.
+ */
+async function convertBaselineContainersToFacilityUnit(req, facilityDoc) {
+  try {
+    const {
+      BASELINE_SCALAR_FIELDS,
+      normalizeBaselineScalarUnits,
+      normalizeBaselineEntryUnits,
+    } = require("../utils/baselineCellEntries");
+    const facility = facilityDoc.toObject ? facilityDoc.toObject() : facilityDoc;
+    const scalarKeys = ["baselineUnit", ...BASELINE_SCALAR_FIELDS.flat()];
+    const containers = await DataSLF.find({
+      slfGenerator: facility._id,
+      deletedAt: null,
+      $or: [{ trucks: { $exists: false } }, { trucks: { $size: 0 } }],
+    })
+      .setOptions({ includeHiddenYears: true, includeNonOperationalSlf: true })
+      .select(`${scalarKeys.join(" ")} activeCellEntries closedCellEntries`)
+      .lean();
+    let converted = 0;
+    for (const doc of containers) {
+      const scalars = normalizeBaselineScalarUnits(doc, facility);
+      const set = {};
+      scalarKeys.forEach((key) => {
+        if (scalars[key] !== doc[key]) set[key] = scalars[key];
+      });
+      ["activeCellEntries", "closedCellEntries"].forEach((key) => {
+        if (!Array.isArray(doc[key])) return;
+        const next = normalizeBaselineEntryUnits(doc[key], facility);
+        if (next.some((row, i) => row !== doc[key][i])) set[key] = next;
+      });
+      if (!Object.keys(set).length) continue;
+      await DataSLF.updateOne({ _id: doc._id }, { $set: set });
+      converted += 1;
+    }
+    if (converted) {
+      writeLog("info", "unit.change.baseline_converted", {
+        message: `Converted ${converted} baseline record(s) of ${facilityDisplayName(facility) || facility._id} to the facility's new unit`,
+        user: req.user?.email || req.user?.id || "",
+        meta: { facilityId: String(facility._id), converted },
+      });
+    }
+  } catch (error) {
+    writeLog("warn", "unit.change.baseline_convert_failed", {
+      message: `Could not convert baseline records after a unit change: ${error.message}`,
+      meta: { facilityId: String(facilityDoc?._id || "") },
+    });
+  }
+}
+
 // SECONDARY safeguard only — the primary defence against duplicate SLFs is that
 // every relationship (submissions, baselines, portal assignments) is keyed on the
 // facility `_id`, so a renamed SLF can never split into two. This catches the
@@ -1032,6 +1091,11 @@ router.put("/:id", adminOnly, async (req, res) => {
           meta: { facilityId: String(record._id) },
         });
       }
+    }
+
+    // Carry a unit change into the stored baseline (amended ECC: tons → m³).
+    if (unitIsChanging) {
+      await convertBaselineContainersToFacilityUnit(req, record);
     }
 
     // Audit a global-unit change (previous → new, scope, who).

@@ -80,6 +80,60 @@ function normalizeBaselineEntryUnits(entries, facility) {
   });
 }
 
+// The scalar baseline figures and the unit field that labels each one.
+const BASELINE_SCALAR_FIELDS = [
+  ["totalVolumeAccepted", "totalVolumeAcceptedUnit"],
+  ["activeCellResidualVolume", "activeCellResidualUnit"],
+  ["activeCellInertVolume", "activeCellInertUnit"],
+  ["activeCellHazardousVolume", "activeCellHazardousUnit"],
+  ["closedCellResidualVolume", "closedCellResidualUnit"],
+  ["closedCellInertVolume", "closedCellInertUnit"],
+  ["closedCellHazardousVolume", "closedCellHazardousUnit"],
+];
+
+/**
+ * Express the scalar baseline figures (Total Volume Accepted + the legacy flat
+ * volumes) in the facility's DECLARED unit, and relabel `baselineUnit` to match.
+ *
+ * Why: the admin can change an SLF's unit (e.g. an amended ECC moves it from tons
+ * to m³). The cell entries already followed that change (normalizeBaselineEntryUnits),
+ * but these scalars kept the old label, so `baselineUnit: "tons"` on the stored
+ * baseline kept the portal showing tons after the facility had become m³ — and a
+ * figure converted on one side could be sent back under the other side's label.
+ *
+ * Quantity-preserving: 2,121.35 tons becomes 4,242.7 m³, the same waste.
+ * Never guesses: a figure whose unit is unknown is left as is, and `baselineUnit`
+ * is then left alone too (it is that figure's fallback label). Fields absent from
+ * the object (undefined) are not touched, so a partial save payload stays partial.
+ */
+function normalizeBaselineScalarUnits(baseline, facility) {
+  if (!baseline || typeof baseline !== "object") return baseline;
+  if (!facilityDeclaresAnyUnit(facility)) return baseline;
+  const target = resolveFacilityUnit(facility);
+  const recordUnit =
+    normalizeUnit(baseline.baselineUnit) || normalizeUnit(baseline.totalVolumeAcceptedUnit);
+  const out = { ...baseline };
+  let leftUnconverted = false;
+  for (const [valueKey, unitKey] of BASELINE_SCALAR_FIELDS) {
+    const value = out[valueKey];
+    if (value === undefined) continue;
+    if (value === null || value === "") {
+      if (out[unitKey] !== undefined) out[unitKey] = target;
+      continue;
+    }
+    const from = normalizeUnit(out[unitKey]) || recordUnit;
+    const converted = from ? convertVolume(value, from, target) : null;
+    if (converted === null) {
+      leftUnconverted = true;
+      continue;
+    }
+    out[valueKey] = from === target ? Number(value) : round3(converted);
+    out[unitKey] = target;
+  }
+  if (!leftUnconverted && out.baselineUnit !== undefined) out.baselineUnit = target;
+  return out;
+}
+
 function sanitizeDate(value) {
   if (value === null || value === undefined || value === "") return null;
   const d = new Date(value);
@@ -176,8 +230,10 @@ function resolveBaselineCellEntriesForRead(entries, facility) {
 module.exports = {
   FACILITY_CELL_UNIT_SELECT,
   MAX_MOV_ATTACHMENTS,
+  BASELINE_SCALAR_FIELDS,
   declaredUnitForEntry,
   normalizeBaselineEntryUnits,
+  normalizeBaselineScalarUnits,
   sanitizeBaselineEntryExtras,
   sanitizeMovAttachments,
   sanitizeBaselineMov,

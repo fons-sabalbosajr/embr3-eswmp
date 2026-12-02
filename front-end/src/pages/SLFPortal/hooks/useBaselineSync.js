@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import { ORGANIZE_CELLS_ENABLED, withRetry } from "../constants";
 import Swal from "sweetalert2";
 import { formatOrganizeWarningHtml } from "../organizeCellsValidation";
@@ -35,6 +35,14 @@ export default function useBaselineSync({
   // waits for them (Reload / Keep editing in the Baseline tab).
   const [baselineRemoteChanged, setBaselineRemoteChanged] = useState(false);
   const [cellOrganizerPrompted, setCellOrganizerPrompted] = useState(false);
+  // "slfId|unit" the facility was last read with — see the slfInfo fetch below.
+  const loadedUnitRef = useRef("");
+  // The dirty guard as of the latest render, so the fetch callback never reads a
+  // stale "no unsaved edits" answer.
+  const dirtyGuardRef = useRef(baselineDirtyGuard);
+  useLayoutEffect(() => {
+    dirtyGuardRef.current = baselineDirtyGuard;
+  });
 
 
   // Prompt the user (once) to organize any past submissions that still have
@@ -112,6 +120,21 @@ export default function useBaselineSync({
       .then(({ data }) => {
         setSlfInfo(data);
         slfInfoLoadedForRef.current = activeSlfId;
+        // The admin CHANGED the facility's unit (e.g. an amended ECC moved the SLF
+        // from tons to m³): re-load the baseline. It is converted into the
+        // facility unit only when it loads, and it only loaded on first open / SLF
+        // switch — so after a unit change the baseline figures and `baselineUnit`
+        // stayed in the old unit, the portal kept showing tons, and a submission
+        // could label figures with a unit that no longer applied. Keyed by
+        // facility so switching SLF is not mistaken for a unit change.
+        const unitKey = `${activeSlfId}|${resolveFacilityUnit(data)}`;
+        const previousUnitKey = loadedUnitRef.current;
+        loadedUnitRef.current = unitKey;
+        if (previousUnitKey.startsWith(`${activeSlfId}|`) && previousUnitKey !== unitKey) {
+          // Unsaved edits are never reloaded over: offer the reload instead.
+          if (dirtyGuardRef.current?.isDirtyNow?.()) setBaselineRemoteChanged(true);
+          else setBaselineRefresh((n) => n + 1);
+        }
         setSlfInfoSyncedAt(Date.now());
         setLeachateDetails(
           (data.leachatePondDetails || []).map((p, i) => ({ ...p, _key: i })),
