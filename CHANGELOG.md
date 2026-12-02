@@ -8,6 +8,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-02
+
+### Fixed — unit of measurement changes reach the SLF Portal
+- **An admin unit change now shows on the portal.** When Maria Aurora's ECC was
+  amended and the SLF was moved from tons to m³, the facility changed but the
+  portal kept showing tons: it read the unit stamped on the operator's saved
+  baseline (`baselineUnit: "tons"`), which a facility change never updated.
+  - The portal and admin baseline reads (`GET /data-slf/baseline/:slfName`,
+    `GET /data-slf/baselines`) now return Total Volume Accepted and the flat
+    volumes converted into the facility's current unit, like the cell entries
+    already were. Converted, never relabelled: 2,121.35 tons → 4,242.7 m³.
+  - Changing a facility's unit in the SLF Data Table also converts that
+    facility's stored baseline containers. Submissions are left as they are —
+    each truck keeps the unit it was weighed in.
+  - An open portal session reloads its baseline when the facility unit
+    changes, instead of holding the old unit until the page is reloaded. With
+    unsaved baseline edits it shows the existing "EMB updated your baseline"
+    Reload / Keep editing prompt.
+- **A portal submission no longer re-declares the facility's unit.** Every
+  submission used to write its own unit back onto the facility, so a portal tab
+  still holding the old unit could undo an admin's change without passing the
+  global-unit lock or its audit.
+- **A preserved Total Volume Accepted keeps its unit.** A baseline save that
+  leaves the figure blank keeps the stored number; it no longer overwrites the
+  unit beside it (which would have reread 2,121.35 tons as 2,121.35 m³).
+- Portal baseline saves store the scalar figures in the facility's unit.
+
+### Added — tooling
+- `scripts/normalizeBaselineScalarUnits.js` — brings stored baseline containers
+  onto their facility's unit. Previews by default; `--apply` writes; `--slf=<id>`
+  limits it to one facility.
+- `tests/baselineScalarUnits.test.js` (10 tests).
+
+### Data
+- Maria Aurora's baseline converted to m³ (2,121.35 tons → 4,242.7 m³), and the
+  Total Volume Accepted label on its reverted 1 Dec submission corrected from
+  tons to m³ (the figure, 4,242.7, was already in m³). Dingalan's baseline is
+  still stored in tons; it is now served in m³ on read and can be converted with
+  the script above.
+
 ### Added
 - **Christmas decorations** on the admin and SLF Portal sider and header, shown
   automatically from Dec 1 to Jan 6 (Asia/Manila): snow falling inside the
