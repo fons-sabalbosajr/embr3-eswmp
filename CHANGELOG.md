@@ -8,6 +8,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-12-02
+
+### Added — unit changes on reverted submissions
+- **A reverted entry's units can be changed when it is resubmitted.** Entries
+  filed before an SLF's unit changed (Maria Aurora: tons → m³ after its ECC
+  amendment) could only go back in the old unit, because every unit in Data
+  Entry is locked to the one EMB declared. While correcting a reverted entry:
+  - the **Unit of Measurement** control above the Data Entry tabs becomes a
+    picker that converts all of the entry's waste volumes and truck capacities
+    at once;
+  - the transport entry editor's **capacity unit** and **waste volume unit**
+    convert one figure at a time.
+- Every change is a **conversion** (1 m³ = 0.5 tons), never a relabel, and is
+  followed by a warning to check the converted figures. The volume as filed is
+  kept on the entry (`enteredVolume`) for EMB to see, and converting back
+  returns it exactly. A figure whose unit is not recognised is left unchanged
+  and reported.
+- New submissions are unchanged: every unit stays locked to the declared unit.
+
+### Fixed
+- **Edit & Resubmit no longer relabels the baseline.** Opening a reverted entry
+  stamped the entry's old unit onto the facility's baseline figures, which
+  since 1.11.0 are served in the declared unit — so a 596,981 m³ baseline would
+  have gone back labelled tons. The baseline now stays in the SLF's unit, and
+  the record's own figures are converted into it.
+- **Saving a transport entry on a reverted submission keeps its units.** The
+  editor forced every unit to the baseline unit on save, which would have
+  relabelled an old tons figure as m³. Each vehicle now keeps its unit and the
+  entry total is added up in one unit.
+- New vehicles in the transport entry editor start in the baseline unit
+  instead of a hard-coded m³.
+- The +10% declared-capacity check compares in the entered capacity's unit.
+
+### Tests
+- `resubmitUnit.test.js` (14 tests).
+
 ## [1.11.0] — 2026-12-02
 
 ### Fixed — unit of measurement changes reach the SLF Portal
