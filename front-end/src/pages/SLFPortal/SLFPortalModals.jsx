@@ -34,7 +34,9 @@ import ProfilePhotoEditor from "../../components/ProfilePhotoEditor";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../config/appContact";
 import api from "../../api";
 import secureStorage from "../../utils/secureStorage";
-import { convertVolume } from "../../utils/volumeUnits";
+import { convertVolume, normalizeUnit } from "../../utils/volumeUnits";
+import Swal from "sweetalert2";
+import { vehicleUnitChange } from "./resubmitUnit";
 import EnteredVolumeField from "./EnteredVolumeField";
 import EmbVerifiedMark from "./EmbVerifiedMark";
 import CellLabelField from "./CellLabelField";
@@ -1466,6 +1468,7 @@ export default function SLFPortalModals({
                         ...EMPTY_VEHICLE,
                         key: Date.now(),
                         capacityUnit: baselineUnit || baselineUnit,
+                        actualVolumeUnit: baselineUnit || EMPTY_VEHICLE.actualVolumeUnit,
                       },
                     ]);
                   }}
@@ -1579,6 +1582,48 @@ export default function SLFPortalModals({
               const updated = [...(truckDraft.vehicles || [])];
               updated[vi] = { ...updated[vi], ...patch };
               updateTruckDraft("vehicles", updated);
+            };
+            // Units are locked to the declared baseline unit — except while
+            // correcting a REVERTED entry, which may predate the SLF's current
+            // unit. There each change CONVERTS the figure (resubmitUnit.js) and
+            // warns; the vehicle is replaced whole so a dropped conversion record
+            // (enteredVolume) really goes.
+            const unitsEditable = Boolean(editingRevertedId);
+            const volumeUnitShown = unitsEditable ? normalizeUnit(veh.actualVolumeUnit || baselineUnit) : baselineUnit;
+            const capacityUnitShown = unitsEditable ? normalizeUnit(veh.capacityUnit || baselineUnit) : baselineUnit;
+            const changeVehicleUnit = (field, nextUnit) => {
+              const fallback = field === "capacityUnit"
+                ? truckDraft.truckCapacityUnit || baselineUnit
+                : truckDraft.actualVolumeUnit || baselineUnit;
+              const before = field === "capacityUnit" ? veh.capacity : veh.actualVolume;
+              const beforeUnit = normalizeUnit(veh[field] || fallback);
+              const { row, changed, skipped } = vehicleUnitChange(veh, field, nextUnit, fallback);
+              const label = field === "capacityUnit" ? "Truck capacity" : "Waste volume";
+              if (skipped) {
+                Swal.fire({
+                  icon: "warning",
+                  title: "Unit Not Recognised",
+                  text: `${label} ${before} has no recognised unit, so it cannot be converted. Re-enter the figure in ${normalizeUnit(nextUnit)}.`,
+                  confirmButtonColor: "#1a3353",
+                });
+                return;
+              }
+              const updated = [...(truckDraft.vehicles || [])];
+              updated[vi] = row;
+              updateTruckDraft("vehicles", updated);
+              if (changed) {
+                const after = field === "capacityUnit" ? row.capacity : row.actualVolume;
+                Swal.fire({
+                  toast: true,
+                  position: "top-end",
+                  icon: "warning",
+                  title: `${label} converted: ${before} ${beforeUnit} → ${after} ${normalizeUnit(nextUnit)}`,
+                  text: "1 m³ = 0.5 tons. Check the figure before you resubmit.",
+                  showConfirmButton: false,
+                  timer: 5000,
+                  timerProgressBar: true,
+                });
+              }
             };
             return (
               <div
@@ -1702,11 +1747,20 @@ export default function SLFPortalModals({
                     <Form.Item
                       label="Unit"
                       style={{ marginBottom: 4 }}
-                      tooltip="Locked to your declared baseline unit"
+                      tooltip={
+                        unitsEditable
+                          ? "Resubmission: changing the unit converts the capacity (1 m³ = 0.5 tons)"
+                          : "Locked to your declared baseline unit"
+                      }
                     >
                       {/* Locked to the declared baseline unit so no transport
-                          entry can carry a mismatched unit. */}
-                      <Select value={baselineUnit || baselineUnit} disabled>
+                          entry can carry a mismatched unit — editable (and
+                          converting) only on a reverted entry. */}
+                      <Select
+                        value={capacityUnitShown}
+                        disabled={!unitsEditable}
+                        onChange={(u) => changeVehicleUnit("capacityUnit", u)}
+                      >
                         <Option value="m³">m³</Option>
                         <Option value="tons">tons</Option>
                       </Select>
@@ -1783,21 +1837,30 @@ export default function SLFPortalModals({
                     <Form.Item
                       label="Unit"
                       style={{ marginBottom: 4 }}
-                      tooltip="Locked to your declared baseline unit"
+                      tooltip={
+                        unitsEditable
+                          ? "Resubmission: changing the unit converts the waste volume (1 m³ = 0.5 tons)"
+                          : "Locked to your declared baseline unit"
+                      }
                     >
                       {/* Locked to the declared baseline unit (see capacity unit). */}
-                      <Select value={baselineUnit || baselineUnit} disabled>
+                      <Select
+                        value={volumeUnitShown}
+                        disabled={!unitsEditable}
+                        onChange={(u) => changeVehicleUnit("actualVolumeUnit", u)}
+                      >
                         <Option value="tons">tons</Option>
                         <Option value="m³">m³</Option>
                       </Select>
                     </Form.Item>
                   </Col>
                   {/* Tons → m³ (or m³ → tons): the weight as weighed, converted
-                      into the declared unit, with the original kept. */}
+                      into the vehicle's unit, with the original kept. On a normal
+                      entry that unit IS the declared baseline unit. */}
                   <Col xs={24} style={{ marginBottom: 6 }}>
                     <EnteredVolumeField
                       vehicle={veh}
-                      slfUnit={baselineUnit || "m³"}
+                      slfUnit={volumeUnitShown || baselineUnit || "m³"}
                       onPatch={patchVehicle}
                     />
                   </Col>
@@ -2024,6 +2087,7 @@ export default function SLFPortalModals({
                   ...EMPTY_VEHICLE,
                   key: Date.now(),
                   capacityUnit: baselineUnit || baselineUnit,
+                  actualVolumeUnit: baselineUnit || EMPTY_VEHICLE.actualVolumeUnit,
                   selectedClients: [],
                 },
               ];

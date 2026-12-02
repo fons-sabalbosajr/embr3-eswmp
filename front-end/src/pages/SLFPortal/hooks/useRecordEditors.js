@@ -5,6 +5,7 @@ import { buildHaulerExportRows } from "../haulerNormalization";
 import * as XLSX from "xlsx";
 import { inheritEntryCell } from "../cellPlacement";
 import { EMPTY_TRUCK } from "../constants";
+import { rollupVehicleVolume } from "../resubmitUnit";
 
 export default function useRecordEditors({
   baselineUnit, editingTruckKey, haulerDraft, haulers, portalUser, regions, saveCellEntryDraft,
@@ -258,6 +259,12 @@ export default function useRecordEditors({
     if (!validateTruck()) return;
     // Every transport-entry unit is forced to the SLF's declared baseline unit so
     // an entry can never carry a mismatched unit (see validateTransportUnits).
+    //
+    // The exception is correcting a REVERTED entry: its units are editable there
+    // (each change converts the figure — resubmitUnit.js), so every vehicle keeps
+    // the units it carries. Forcing the baseline unit here would RELABEL an old
+    // tons entry as m³ without converting it.
+    const keepOwnUnits = Boolean(late?.editingRevertedId);
     const entryUnit = baselineUnit || slfUnit;
     // Flatten first vehicle into top-level fields for backward compat.
     //
@@ -273,8 +280,8 @@ export default function useRecordEditors({
     const vehicles = inheritEntryCell(
       (truckDraft.vehicles || []).map(({ key, ...rest }) => ({
         ...rest,
-        capacityUnit: entryUnit,
-        actualVolumeUnit: entryUnit,
+        capacityUnit: keepOwnUnits ? rest.capacityUnit || entryUnit : entryUnit,
+        actualVolumeUnit: keepOwnUnits ? rest.actualVolumeUnit || entryUnit : entryUnit,
       })),
       truckDraft,
     );
@@ -284,10 +291,11 @@ export default function useRecordEditors({
     const filledVehicles = vehicles.filter(
       (v) => v.plateNumber || v.actualVolume != null,
     );
-    const totalVolume = filledVehicles.reduce(
-      (sum, v) => sum + Number(v.actualVolume || 0),
-      0,
-    );
+    // In ONE unit even when the vehicles differ (only possible on a reverted
+    // entry); otherwise every vehicle is in entryUnit and this is a plain sum.
+    const rollup = rollupVehicleVolume(filledVehicles, entryUnit);
+    const totalVolume = rollup.total;
+    const totalUnit = keepOwnUnits ? rollup.unit || entryUnit : entryUnit;
     const anyHaz = filledVehicles.some((v) =>
       String(v.wasteType || "").toLowerCase().includes("hazard"),
     );
@@ -302,10 +310,16 @@ export default function useRecordEditors({
       ...truckDraft,
       plateNumber: first.plateNumber || truckDraft.plateNumber || "",
       truckCapacity: first.capacity ?? truckDraft.truckCapacity,
-      truckCapacityUnit: entryUnit,
+      truckCapacityUnit: keepOwnUnits
+        ? first.capacityUnit || truckDraft.truckCapacityUnit || entryUnit
+        : entryUnit,
       // Entry-level rollups derived from vehicles
       actualVolume: filledVehicles.length ? totalVolume : truckDraft.actualVolume,
-      actualVolumeUnit: entryUnit,
+      actualVolumeUnit: keepOwnUnits && filledVehicles.length
+        ? totalUnit
+        : keepOwnUnits
+          ? truckDraft.actualVolumeUnit || entryUnit
+          : entryUnit,
       wasteType: anyHaz ? "Treated Hazardous Waste" : representativeWasteType,
       hazWasteCode: unionHazCodes,
       cellName: first.cellName || "",

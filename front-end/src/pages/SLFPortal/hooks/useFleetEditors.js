@@ -101,7 +101,9 @@ export default function useFleetEditors({
       }
       // Strict +10% elevation cap: the ENTERED capacity may not exceed the
       // declared/registered capacity for this plate by more than 10%. No override.
-      const declaredCap = getDeclaredVehicleCapacity(truckDraft.hauler, v.plateNumber);
+      // Compared in the entered capacity's unit (a reverted entry's capacity may
+      // have been converted).
+      const declaredCap = getDeclaredVehicleCapacity(truckDraft.hauler, v.plateNumber, v.capacityUnit);
       if (
         declaredCap != null &&
         v.capacity != null &&
@@ -514,6 +516,7 @@ export default function useFleetEditors({
                     ...EMPTY_VEHICLE,
                     key: Date.now(),
                     capacityUnit: baselineUnit || slfUnit,
+                    actualVolumeUnit: baselineUnit || slfUnit,
                   },
                 ],
         actualVolume: record.actualVolume,
@@ -542,6 +545,7 @@ export default function useFleetEditors({
             ...EMPTY_VEHICLE,
             key: Date.now(),
             capacityUnit: baselineUnit || slfUnit,
+            actualVolumeUnit: baselineUnit || slfUnit,
           },
         ],
       };

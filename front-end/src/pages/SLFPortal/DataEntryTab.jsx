@@ -56,6 +56,7 @@ export default function DataEntryTab({
   missingGeneralInfo, missingHazardousCodeTrucks, municipalities, openCellEntryForEdit,
   openFeatureTour, openHaulerModal, openTruckModal, openUploadGuide, portalUser, provinces,
   refreshBaselineStatus, regions, removeTruck, renderGuideItems, resubmittingIdNo,
+  changeResubmitUnit, resubmitUnit,
   revealBaselineCard, savingDraft, selectedSlfIdx, selectedTruckKeys, setActiveCellDraft,
   setActiveCellEntries, setActiveCellModalOpen, setActiveTab, setBaselineMov, setBaselineRefresh,
   setBaselineRemoteChanged, setBaselineSaved, setClosedCellDraft, setClosedCellEntries,
@@ -68,19 +69,41 @@ export default function DataEntryTab({
   truckTableRef, truckUploadRef, trucks, unresolvedRevert, updateFoldedCards, withTabLoading,
 }) {
   // ── Data Entry Content ──
+  // While correcting a REVERTED entry with transport entries, the operator may
+  // move THAT entry's waste volumes to another unit (resubmitUnit.js) — an old
+  // entry can predate the facility's current unit. Everywhere else it is read-only.
+  const canChangeResubmitUnit = Boolean(editingRevertedId && changeResubmitUnit && trucks.length);
   const renderUnitMeasurementControl = () => (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 8px", border: "1px solid #91caff", borderRadius: 8, background: "#e6f4ff", maxWidth: "100%" }}>
-      <DatabaseOutlined style={{ color: "#1677ff" }} />
-      {!isMobile && <Text strong style={{ fontSize: 12, color: "#003eb3", whiteSpace: "nowrap" }}>Unit of Measurement</Text>}
-      {/* READ-ONLY. The unit is declared by EMB on the SLF record and is the
-          same on every admin and portal screen. Operators could switch it here,
-          which is how one facility came to show m³ on the portal and tons on the
-          admin side. Ask EMB to change it if it is wrong. */}
-      <Tooltip title="Declared by EMB Region III for this SLF. All figures in the portal and admin use this unit.">
-        <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
-          {slfUnit}
-        </Tag>
-      </Tooltip>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 8px", border: `1px solid ${canChangeResubmitUnit ? "#ffd591" : "#91caff"}`, borderRadius: 8, background: canChangeResubmitUnit ? "#fff7e6" : "#e6f4ff", maxWidth: "100%" }}>
+      <DatabaseOutlined style={{ color: canChangeResubmitUnit ? "#d46b08" : "#1677ff" }} />
+      {!isMobile && <Text strong style={{ fontSize: 12, color: canChangeResubmitUnit ? "#ad4e00" : "#003eb3", whiteSpace: "nowrap" }}>Unit of Measurement</Text>}
+      {canChangeResubmitUnit ? (
+        <Tooltip
+          title={`Resubmission only: converts this entry's waste volumes and truck capacities (1 m³ = 0.5 tons). This SLF reports in ${slfUnit}.`}
+        >
+          <Select
+            size="small"
+            value={resubmitUnit || undefined}
+            placeholder="Mixed units"
+            onChange={changeResubmitUnit}
+            style={{ minWidth: 110 }}
+            options={["m³", "tons"].map((u) => ({
+              value: u,
+              label: u === slfUnit ? `${u} (SLF unit)` : u,
+            }))}
+          />
+        </Tooltip>
+      ) : (
+        /* READ-ONLY. The unit is declared by EMB on the SLF record and is the
+           same on every admin and portal screen. Operators could switch it here,
+           which is how one facility came to show m³ on the portal and tons on the
+           admin side. Ask EMB to change it if it is wrong. */
+        <Tooltip title="Declared by EMB Region III for this SLF. All figures in the portal and admin use this unit.">
+          <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
+            {slfUnit}
+          </Tag>
+        </Tooltip>
+      )}
     </div>
   );
 

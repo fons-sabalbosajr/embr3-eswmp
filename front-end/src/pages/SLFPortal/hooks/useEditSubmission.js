@@ -6,6 +6,8 @@ import { mergeHaulersByName, cleanHaulerForSubmit } from "../haulerNormalization
 import Swal from "sweetalert2";
 import { EMPTY_TRUCK } from "../constants";
 import { resolveTotalVolumeForSave } from "../portalShared";
+import { convertVolume, normalizeUnit } from "../../../utils/volumeUnits";
+import { entriesUnit, stampEntryUnits, trucksToUnit } from "../resubmitUnit";
 
 export default function useEditSubmission({
   acceptsHazardousWaste, activeCellEntries, activeSlfId, activeSlfName, baselineForm,
@@ -71,12 +73,26 @@ export default function useEditSubmission({
   };
 
   const handleEditReverted = (record) => {
+    // The unit the record was FILED in — older entries predate a facility unit
+    // change (tons → m³ after an ECC amendment), so it can differ from today's.
     const recordBaselineUnit =
       record.baselineUnit ||
       record.totalVolumeAcceptedUnit ||
       baselineUnit ||
+      slfUnit ||
       "m³";
-    setBaselineUnit(recordBaselineUnit);
+    // The BASELINE stays in the facility's declared unit. Its figures are the
+    // facility's (loaded from GET /data-slf/baseline, already converted into the
+    // declared unit), so stamping the record's old unit on them relabelled them:
+    // a 596,981 m³ baseline went back as 596,981 tons. Only the record's own
+    // snapshot values, used as fallbacks below, are converted in.
+    const declaredUnit = slfUnit || recordBaselineUnit;
+    setBaselineUnit(declaredUnit);
+    const toDeclared = (value, fromUnit) => {
+      if (value === null || value === undefined || value === "") return value;
+      const converted = convertVolume(value, fromUnit || recordBaselineUnit, declaredUnit);
+      return converted === null ? value : Math.round(converted * 1000) / 1000;
+    };
     // Load record data into all forms
     entryForm.setFieldsValue({
       dateOfDisposal: record.dateOfDisposal
@@ -123,8 +139,10 @@ export default function useEditSubmission({
     // carries it, and otherwise keeps what the form already holds — the same rule
     // the baseline loader applies to the address fields (`keepCurrent`). `??` and
     // not `||`: 0 is a real volume.
-    const keepBaseline = (incoming, field) =>
-      incoming ?? baselineForm.getFieldValue(field);
+    // A record value is in the record's unit; what the form holds is already in
+    // the declared one.
+    const keepBaseline = (incoming, field, incomingUnit) =>
+      toDeclared(incoming, incomingUnit) ?? baselineForm.getFieldValue(field);
     baselineForm.setFieldsValue({
       // The FACILITY's figure wins over the record's snapshot for this one field.
       //
@@ -139,32 +157,33 @@ export default function useEditSubmission({
       // server cannot resolve at all.
       totalVolumeAccepted:
         baselineTotalVolume ??
-        keepBaseline(record.totalVolumeAccepted, "totalVolumeAccepted"),
-      baselineUnit: recordBaselineUnit,
-      totalVolumeAcceptedUnit:
-        record.totalVolumeAcceptedUnit || recordBaselineUnit,
+        keepBaseline(record.totalVolumeAccepted, "totalVolumeAccepted", record.totalVolumeAcceptedUnit),
+      baselineUnit: declaredUnit,
+      totalVolumeAcceptedUnit: declaredUnit,
       activeCellResidualVolume: keepBaseline(
         record.activeCellResidualVolume,
         "activeCellResidualVolume",
+        record.activeCellResidualUnit,
       ),
-      activeCellResidualUnit:
-        record.activeCellResidualUnit || recordBaselineUnit,
+      activeCellResidualUnit: declaredUnit,
       activeCellInertVolume: keepBaseline(
         record.activeCellInertVolume,
         "activeCellInertVolume",
+        record.activeCellInertUnit,
       ),
-      activeCellInertUnit: record.activeCellInertUnit || recordBaselineUnit,
+      activeCellInertUnit: declaredUnit,
       closedCellResidualVolume: keepBaseline(
         record.closedCellResidualVolume,
         "closedCellResidualVolume",
+        record.closedCellResidualUnit,
       ),
-      closedCellResidualUnit:
-        record.closedCellResidualUnit || recordBaselineUnit,
+      closedCellResidualUnit: declaredUnit,
       closedCellInertVolume: keepBaseline(
         record.closedCellInertVolume,
         "closedCellInertVolume",
+        record.closedCellInertUnit,
       ),
-      closedCellInertUnit: record.closedCellInertUnit || recordBaselineUnit,
+      closedCellInertUnit: declaredUnit,
     });
     // ── The BASELINE panes keep the facility's baseline, not the record's copy ──
     //
@@ -199,8 +218,10 @@ export default function useEditSubmission({
         key: `reverted-closed-${index}-${Date.now()}`,
       })),
     );
-    // Load trucks
-    const loadedTrucks = (record.trucks || []).map((t, i) => ({
+    // Load trucks — each row labelled with the unit it was filed in, since the
+    // form's unit is now the facility's (see declaredUnit above). The operator
+    // can move them to another unit from the Unit of Measurement control.
+    const loadedTrucks = stampEntryUnits(record.trucks || [], recordBaselineUnit).map((t, i) => ({
       ...t,
       key: `reverted-${i}-${Date.now()}`,
     }));
@@ -238,10 +259,54 @@ export default function useEditSubmission({
       companyMunicipality: record.companyMunicipality,
       companyBarangay: record.companyBarangay,
     });
+    const filedUnit = entriesUnit(loadedTrucks, recordBaselineUnit);
+    const unitNote =
+      loadedTrucks.length && normalizeUnit(filedUnit) !== normalizeUnit(declaredUnit)
+        ? `<br/><br/><b>Unit of measurement:</b> this entry was filed in <b>${filedUnit || "mixed units"}</b>, ` +
+          `but this SLF now reports in <b>${normalizeUnit(declaredUnit)}</b>. ` +
+          "You can convert all its transport entries from the <b>Unit of Measurement</b> control above the Data Entry tabs, " +
+          "or one waste volume / truck capacity at a time in each entry's editor."
+        : "";
     Swal.fire({
       icon: "info",
       title: "Edit Reverted Entry",
-      html: `<b>Reason for revert:</b> ${record.revertReason || "Not specified"}<br/><br/>Please review and update the data across all tabs, then submit again.`,
+      html: `<b>Reason for revert:</b> ${String(record.revertReason || "Not specified").replace(/[<>&]/g, "")}<br/><br/>Please review and update the data across all tabs, then submit again.${unitNote}`,
+      confirmButtonColor: "#1a3353",
+    });
+  };
+
+  // ── Units of a REVERTED submission's transport entries ──
+  // The one place an operator may change units (see resubmitUnit.js): only while
+  // correcting a reverted entry, and only that entry's waste volumes and truck
+  // capacities. Always a conversion, followed by a warning to check the figures.
+  const resubmitUnit = editingRevertedId ? entriesUnit(trucks, baselineUnit || slfUnit) : "";
+  const changeResubmitUnit = (nextUnit) => {
+    const to = normalizeUnit(nextUnit);
+    if (!editingRevertedId || !to || !trucks.length) return;
+    const fallback = baselineUnit || slfUnit;
+    const from = entriesUnit(trucks, fallback);
+    const result = trucksToUnit(trucks, to, fallback);
+    setTrucks(result.trucks);
+    // An open truck editor would write its stale copy back over the change.
+    setTruckDraft({ ...EMPTY_TRUCK });
+    setEditingTruckKey(null);
+    Swal.fire({
+      icon: "warning",
+      title: `Converted to ${to}`,
+      html:
+        `<p style="font-size:13px;text-align:left">The waste volumes and truck capacities of the <b>${trucks.length}</b> ` +
+        `transport entr${trucks.length === 1 ? "y" : "ies"} in this resubmission were converted ` +
+        `${from ? `from <b>${from}</b> ` : ""}to <b>${to}</b> (1 m³ = 0.5 tons).</p>` +
+        `<p style="font-size:13px;text-align:left">Check the converted figures before you resubmit. ` +
+        `The volumes as originally filed are kept on each entry for EMB to see.` +
+        (normalizeUnit(slfUnit) && to !== normalizeUnit(slfUnit)
+          ? `<br/><br/><b>Note:</b> this SLF reports in <b>${normalizeUnit(slfUnit)}</b>.`
+          : "") +
+        (result.skipped
+          ? `<br/><br/><b>${result.skipped}</b> figure${result.skipped === 1 ? " has" : "s have"} no recognised unit and ` +
+            `${result.skipped === 1 ? "was" : "were"} not converted — open ${result.skipped === 1 ? "that entry" : "those entries"} to fix it.`
+          : "") +
+        "</p>",
       confirmButtonColor: "#1a3353",
     });
   };
@@ -519,6 +584,7 @@ export default function useEditSubmission({
   };
 
   return {
+    changeResubmitUnit, resubmitUnit,
     editingDraft, editingDraftRef, editingRevertedId, handleEditDraft, handleEditReverted,
     handleEditRevertedRow, handleResubmitReverted, invalidateQueueCache, loading, resubmitComment,
     reviewModalOpen, scheduleAt, setEditingDraft, setEditingRevertedId, setLoading,

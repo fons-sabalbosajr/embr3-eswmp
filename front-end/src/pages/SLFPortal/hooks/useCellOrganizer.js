@@ -76,8 +76,11 @@ export default function useCellOrganizer({
     [],
   );
 
+  // `inUnit` (optional): the declared figure converted into that unit, for a
+  // capacity entered in another unit — possible while a reverted entry is being
+  // corrected. Without it the figure comes back as declared.
   const getDeclaredVehicleCapacity = useCallback(
-    (haulerName, plateNumber) => {
+    (haulerName, plateNumber, inUnit) => {
       const plate = String(plateNumber || "").trim().toLowerCase();
       if (!plate) return null;
       const list = Array.isArray(haulers) ? haulers : [];
@@ -88,9 +91,12 @@ export default function useCellOrganizer({
       const named = list.find((h) => h?.haulerName === haulerName);
       const match = (named && findPlate(named)) || list.map(findPlate).find(Boolean);
       const cap = Number(match?.capacity);
-      return Number.isFinite(cap) && cap > 0 ? cap : null;
+      if (!(Number.isFinite(cap) && cap > 0)) return null;
+      if (!inUnit) return cap;
+      const converted = convertVolume(cap, match?.capacityUnit || slfUnit, inUnit);
+      return converted === null ? cap : Math.round(converted * 1000) / 1000;
     },
-    [haulers],
+    [haulers, slfUnit],
   );
 
   // Submissions with unassigned waste, INDEPENDENT of whether a cell can accept

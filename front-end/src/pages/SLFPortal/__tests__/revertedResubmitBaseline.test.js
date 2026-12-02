@@ -58,8 +58,8 @@ const editReverted = block(
 test("the reverted record's blank baseline does not clear the resolved one", () => {
   assert.match(
     editReverted,
-    /const keepBaseline = \(incoming, field\) =>\s*incoming \?\? baselineForm\.getFieldValue\(field\)/,
-    "each field falls back to what the form already holds",
+    /const keepBaseline = \(incoming, field, incomingUnit\) =>\s*toDeclared\(incoming, incomingUnit\) \?\? baselineForm\.getFieldValue\(field\)/,
+    "each field falls back to what the form already holds (record values converted into the SLF's unit)",
   );
   // `??`, never `||` — 0 is a real volume and must not fall through.
   assert.doesNotMatch(
@@ -92,7 +92,7 @@ test("Total Volume Accepted takes the FACILITY's figure over the record's snapsh
   // positive: an unfixable dead end on the one screen meant to clear it.
   assert.match(
     editReverted,
-    /totalVolumeAccepted:\s*baselineTotalVolume \?\?\s*keepBaseline\(record\.totalVolumeAccepted, "totalVolumeAccepted"\)/,
+    /totalVolumeAccepted:\s*baselineTotalVolume \?\?\s*keepBaseline\(record\.totalVolumeAccepted, "totalVolumeAccepted", record\.totalVolumeAcceptedUnit\)/,
     "the server-resolved figure leads; the record's copy is only the fallback",
   );
 });

@@ -561,6 +561,7 @@ export default function SLFPortal() {
 
 
   const {
+    changeResubmitUnit, resubmitUnit,
     editingDraft, editingDraftRef, editingRevertedId, handleEditDraft, handleEditReverted,
     handleEditRevertedRow, handleResubmitReverted, invalidateQueueCache, loading, resubmitComment,
     reviewModalOpen, scheduleAt, setEditingDraft, setEditingRevertedId, setLoading,
@@ -575,6 +576,9 @@ export default function SLFPortal() {
     setClosedCellEntries, setEditingTruckKey, setHaulers, setHistoryDetailModal, setTruckDraft,
     setTrucks, showError, slfInfo, slfUnit, trucks, late,
   });
+  // Read by the transport entry editor's save (useRecordEditors, declared above):
+  // a reverted entry keeps each vehicle's own units instead of the baseline's.
+  late.editingRevertedId = editingRevertedId;
 
   const {
     buildSubmissionEntry, handleReviewOpen, resubmittingIdNo, unresolvedRevert,
@@ -755,6 +759,7 @@ export default function SLFPortal() {
       activeTab={activeTab}
       assignSelectedTrucksToCell={assignSelectedTrucksToCell}
       backlogSummary={backlogSummary}
+      changeResubmitUnit={changeResubmitUnit}
       barangays={barangays}
       baselineActionRef={baselineActionRef}
       baselineDirtyGuard={baselineDirtyGuard}
@@ -816,6 +821,7 @@ export default function SLFPortal() {
       removeTruck={removeTruck}
       renderGuideItems={renderGuideItems}
       resubmittingIdNo={resubmittingIdNo}
+      resubmitUnit={resubmitUnit}
       revealBaselineCard={revealBaselineCard}
       savingDraft={savingDraft}
       selectedSlfIdx={selectedSlfIdx}
