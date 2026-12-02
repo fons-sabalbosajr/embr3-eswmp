@@ -1,8 +1,10 @@
 # EMBR3 ESWMP — Ecological Solid Waste Management Pipeline
 
+![ESWMP — Ecological Solid Waste Management Pipeline](docs/screenshots/banner.jpg)
+
 A web-based **Sanitary Landfill (SLF) monitoring system** for the **Environmental Management Bureau (EMB) Region III**. It combines a public-facing **SLF Generators Portal** for disposal reporting with an **Admin dashboard** for review, monitoring, and oversight.
 
-> Version 1.4.0
+> Version 1.12.0
 
 [![CI](https://github.com/fons-sabalbosajr/embr3-eswmp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fons-sabalbosajr/embr3-eswmp/actions/workflows/ci.yml)
 
@@ -14,6 +16,16 @@ The Ecological Solid Waste Management Pipeline (ESWMP) centralizes how sanitary-
 
 - **Non-technical overview:** [docs/SYSTEM_PROJECT_OVERVIEW.md](docs/SYSTEM_PROJECT_OVERVIEW.md)
 - **Technical overview:** [docs/TECHNICAL_OVERVIEW.md](docs/TECHNICAL_OVERVIEW.md)
+
+---
+
+## Overview Video
+
+A 5-minute narrated walkthrough: how an SLF operator logs disposal in the SLF Portal, how EMB reviews it, and how the monitoring views update. It uses sample data only.
+
+[![Watch the ESWMP overview video](docs/screenshots/overview-video.jpg)](docs/video/ESWMP_Overview.mp4?raw=true)
+
+[▶ Watch the overview (MP4, 720p, 18 MB)](docs/video/ESWMP_Overview.mp4?raw=true)
 
 ---
 
@@ -33,14 +45,28 @@ The Ecological Solid Waste Management Pipeline (ESWMP) centralizes how sanitary-
 
 ## Screenshots
 
-> Add screenshots here. Use images that do not contain real production data, credentials, or personal information (use sample names such as `SLF ABC` / `Company ABC`).
+> Stills from the [product demo](docs/demo/), rendered with sample data only (`SLF ABC (Sample)`, `Green Haul Services (Sample)`). They contain no real production data, credentials, or personal information.
 
-| View | Placeholder |
+![The ESWMP pipeline: SLF Portal, EMB Review, Monitoring](docs/screenshots/pipeline.jpg)
+
+| SLF Portal — Data Entry | SLF Portal — Smart Checks |
 |---|---|
-| Landing page | `docs/screenshots/landing.png` *(to be added)* |
-| SLF Portal — Dashboard | `docs/screenshots/portal-dashboard.png` *(to be added)* |
-| SLF Portal — Submission History | `docs/screenshots/portal-history.png` *(to be added)* |
-| Admin — Monitoring | `docs/screenshots/admin-monitoring.png` *(to be added)* |
+| ![Disposal entry form with unit conversion and cell placement](docs/screenshots/portal-data-entry.jpg) | ![Name matching, backlog upload, and capacity gate](docs/screenshots/portal-smart-checks.jpg) |
+| **Admin — Review Queue** | **Admin — Cell Infrastructure** |
+| ![Portal submissions with acknowledge or return for correction](docs/screenshots/admin-review-queue.jpg) | ![Live cell capacity gauges](docs/screenshots/admin-cell-capacity.jpg) |
+| **Admin — Map & Calendar** | **VERA Assistant** |
+| ![SLF map of Region III and disposal activity calendar](docs/screenshots/admin-map-calendar.jpg) | ![VERA answering a capacity question and declining a credential request](docs/screenshots/vera-assistant.jpg) |
+
+### From the field
+
+Aerial drone photos of sanitary landfill sites in Region III.
+
+| | |
+|---|---|
+| ![Lined leachate ponds at a sanitary landfill](docs/screenshots/aerial-1.jpg) | ![Leachate ponds and drainage channel beside a landfill cell](docs/screenshots/aerial-2.jpg) |
+| ![Sanitary landfill with an active cell and a lined pond](docs/screenshots/aerial-3.jpg) | ![Active landfill cell with liner and daily cover](docs/screenshots/aerial-4.jpg) |
+
+To regenerate the stills after changing the demo, render the frames with `node docs/demo/render/render-video.cjs --no-captions --test 25,86,115,147,166,201,218,246` (see the script header for setup), then copy them from `docs/demo/video/.work/`.
 
 ---
 

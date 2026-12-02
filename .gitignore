@@ -59,3 +59,10 @@ generated-docs/
 # Documentation build tooling, generators, captured screenshots, and node deps —
 # all regenerated on demand; the build artefacts have no place in the repo.
 docs/build/
+
+# Demo background clips (~42 MB of drone footage) used by docs/demo/eswmp-demo.html.
+# Kept locally; the page still loads without them, just with no moving backgrounds.
+# The full renders (docs/demo/video/) and HQ sources (docs/demo/media-hq/) are
+# ignored by their own .gitignore files. The README's overview video is a compact
+# 720p copy at docs/video/ESWMP_Overview.mp4, which IS tracked.
+docs/demo/media/*.mp4

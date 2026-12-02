@@ -1,0 +1,1563 @@
+<title>ESWMP Software Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Caveat:wght@500;700&display=swap">
+<style>
+/* Layout: a 16:9 "video" stage (1600x900, scaled to fit) with a player bar, then chapters + script beneath.
+   Single deliberate dark-navy look taken from the app's sider and landing hero. */
+:root{
+  color-scheme: dark;
+  --bg:#07121f; --bg-2:#0d1f35; --navy:#1a3353; --steel:#2d5f8a; --sky:#7eb8da;
+  --ink:#e6edf3; --muted:#a9c0da; --dim:#6f88a6; --line:rgba(169,192,218,.16);
+  --blue:#1677ff; --blue-2:#4096ff; --cyan:#13c2c2; --teal:#2dd6d6; --green:#52c41a; --green-2:#73d13d; --emerald:#39ac60;
+  --orange:#fa8c16; --gold:#faad14; --red:#ff4d4f; --purple:#722ed1;
+  --grad:linear-gradient(90deg,#4096ff,#2dd6d6 55%,#73d13d);
+  --ui-bg:#f0f2f5; --ui-card:#ffffff; --ui-text:#1f1f1f; --ui-sub:#595959; --ui-muted:#8c8c8c; --ui-line:#f0f0f0; --ui-line-2:#d9d9d9;
+  --f-display:"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --f-body:"Inter", "Segoe UI", system-ui, sans-serif;
+  --f-mono:"JetBrains Mono", Consolas, "Courier New", monospace;
+  --f-hand:"Caveat", "Segoe Print", "Comic Sans MS", cursive;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:28px 56px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+button{font:inherit;color:inherit}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+/* ---------- page header ---------- */
+.top{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.top-logos{display:flex;align-items:center;gap:12px}
+.top-logos img{height:52px;width:auto}
+.top-logos .bar{width:1px;height:40px;background:var(--line)}
+.top-text{min-width:0;flex:1}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--teal)}
+.top h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);line-height:1.1;margin:4px 0 6px;text-wrap:balance}
+.top p{margin:0;color:var(--muted);max-width:68ch}
+
+/* ---------- player ---------- */
+.player{border-radius:16px;overflow:hidden;background:#04101c;box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 1px var(--line)}
+.player:fullscreen{border-radius:0;display:flex;flex-direction:column;justify-content:center;background:#000}
+.player:fullscreen .viewport{width:min(100vw, calc((100vh - 96px) * 16 / 9));margin:0 auto}
+.viewport{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--bg)}
+#stage{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(1200px 700px at 78% 18%, #1a3a63 0%, transparent 60%),radial-gradient(900px 600px at 10% 100%, #10385a 0%, transparent 60%),linear-gradient(160deg,#0b1a2e,#081424 60%,#06101c);
+  font-family:var(--f-body);color:var(--ink)}
+#stage.paused *, #stage.paused *::before, #stage.paused *::after{animation-play-state:paused!important}
+.grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(126,184,218,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(126,184,218,.06) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse at 50% 40%,#000 30%,transparent 75%)}
+.orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5;animation:drift 18s ease-in-out infinite alternate}
+.orb.o1{width:520px;height:520px;left:-120px;top:-140px;background:#1677ff33}
+.orb.o2{width:460px;height:460px;right:-100px;bottom:-160px;background:#52c41a26;animation-duration:22s}
+@keyframes drift{to{transform:translate(120px,80px) scale(1.15)}}
+#fx{position:absolute;inset:0;pointer-events:none}
+
+/* scenes */
+.scene{position:absolute;inset:0;opacity:0;visibility:hidden;transform:scale(1.035);
+  transition:opacity .7s ease,transform 1s cubic-bezier(.2,.8,.2,1),visibility 0s linear .7s}
+.scene.active{opacity:1;visibility:visible;transform:none;transition:opacity .7s ease,transform 1.3s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.snap *, .snap *::before, .snap *::after{transition:none!important}
+
+/* reveal primitives (driven by data-at / data-out, in seconds from scene start) */
+[data-at]{opacity:0;transform:translateY(22px);transition:opacity .6s ease,transform .8s cubic-bezier(.2,.8,.2,1),filter .8s ease,clip-path .9s cubic-bezier(.7,0,.2,1),max-height .6s ease,background-color .6s}
+[data-at].fx-left{transform:translateX(-46px)}
+[data-at].fx-right{transform:translateX(46px)}
+[data-at].fx-scale{transform:scale(.9)}
+[data-at].fx-pop{transform:scale(.55);transition:opacity .35s ease,transform .55s cubic-bezier(.34,1.56,.64,1)}
+[data-at].fx-fade{transform:none}
+[data-at].fx-blur{transform:scale(1.08);filter:blur(16px)}
+[data-at].fx-drop{transform:translateY(-60px);transition:opacity .3s ease,transform .7s cubic-bezier(.34,1.56,.64,1)}
+[data-at].fx-wipe{opacity:1;transform:none;clip-path:inset(0 100% 0 0)}
+[data-at].fx-row{transform:none;max-height:0;overflow:hidden}
+[data-at].on{opacity:1;transform:none;filter:none;clip-path:inset(0 0 0 0)}
+[data-at].fx-row.on{max-height:64px}
+.typing::after{content:"";display:inline-block;width:2px;height:1.05em;margin-left:2px;vertical-align:-.15em;background:currentColor;animation:blink .9s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.bump{animation:bump .45s ease}
+@keyframes bump{40%{transform:scale(1.25)}}
+
+/* chrome on stage */
+.lt{position:absolute;left:40px;top:30px;display:flex;align-items:center;gap:12px;z-index:20;padding:8px 16px 8px 8px;border-radius:10px;background:rgba(7,18,31,.72);backdrop-filter:blur(8px);opacity:0;transform:translateX(-30px);transition:opacity .5s,transform .7s cubic-bezier(.2,.8,.2,1)}
+.lt.show{opacity:1;transform:none}
+.lt-num{font-family:var(--f-mono);font-size:15px;color:#04101c;background:var(--grad);padding:5px 10px;border-radius:6px;font-weight:600}
+.lt-text{font-family:var(--f-mono);font-size:16px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
+.bug{position:absolute;right:30px;bottom:24px;display:flex;align-items:center;gap:10px;z-index:20;opacity:0;transition:opacity .8s}
+.bug.show{opacity:.92}
+.bug img{height:40px;width:auto}
+.bug span{font-family:var(--f-mono);font-size:11px;letter-spacing:.14em;color:var(--muted);line-height:1.3}
+.cap{position:absolute;left:50%;bottom:16px;transform:translate(-50%,10px);max-width:1260px;width:max-content;padding:12px 26px;border-radius:12px;
+  background:rgba(4,14,26,.78);backdrop-filter:blur(6px);border:1px solid rgba(126,184,218,.18);font-size:26px;line-height:1.35;font-weight:500;text-align:center;
+  color:#fff;z-index:30;opacity:0;transition:opacity .35s,transform .45s}
+.cap.show{opacity:1;transform:translate(-50%,0)}
+.cap.hide-cc{display:none}
+.wipe{position:absolute;inset:0;z-index:25;pointer-events:none;background:var(--grad);clip-path:inset(0 100% 0 0);opacity:.9}
+.wipe.go{animation:wipe .9s cubic-bezier(.7,0,.2,1)}
+@keyframes wipe{0%{clip-path:inset(0 100% 0 0)}45%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+.ticker{position:absolute;right:48px;top:34px;z-index:20;padding:8px 18px;border-radius:999px;border:1px solid rgba(45,214,214,.45);background:rgba(19,194,194,.1);
+  font-family:var(--f-display);font-weight:700;font-size:19px;color:var(--teal);display:inline-block}
+.headline{margin:0;font-family:var(--f-display);font-weight:800;letter-spacing:-.02em;line-height:1.05;color:#fff}
+.grad-text{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* poster + end */
+.poster{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;text-align:center;
+  background:radial-gradient(900px 500px at 50% 35%,#1a3a63,transparent 70%),linear-gradient(160deg,#0b1a2e,#06101c)}
+.poster[hidden]{display:none}
+.poster .pl{display:flex;align-items:center;gap:28px}
+.poster .pl img{height:120px}
+.poster .pl i{width:1px;height:96px;background:rgba(169,192,218,.3)}
+.poster h2{font-family:var(--f-display);font-weight:800;font-size:110px;line-height:1;margin:0;letter-spacing:-.02em}
+.poster .ps{font-size:30px;color:var(--muted);margin-top:-8px}
+.poster .pk{font-family:var(--f-mono);letter-spacing:.2em;font-size:16px;color:var(--teal);text-transform:uppercase}
+.pbtns{display:flex;gap:18px;margin-top:10px}
+.pbtn{display:inline-flex;align-items:center;gap:14px;border:0;cursor:pointer;border-radius:999px;padding:20px 38px;font-family:var(--f-display);font-weight:700;font-size:26px}
+.pbtn.primary{background:var(--grad);color:#04101c;box-shadow:0 12px 40px rgba(45,214,214,.35)}
+.pbtn.ghost{background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(169,192,218,.35)}
+.pbtn svg{width:26px;height:26px}
+.pbtn:hover{filter:brightness(1.08)}
+.pnote{font-size:17px;color:var(--dim)}
+
+/* controls */
+.controls{display:flex;flex-direction:column;gap:8px;padding:10px 16px 12px;background:linear-gradient(180deg,#0a1828,#06111d);border-top:1px solid var(--line)}
+.scrub{position:relative;height:22px;cursor:pointer;touch-action:none}
+.scrub-track{position:absolute;left:0;right:0;top:9px;height:4px;border-radius:4px;background:rgba(169,192,218,.2);overflow:hidden}
+.scrub-fill{height:100%;width:0;background:var(--grad)}
+.scrub-ticks i{position:absolute;top:7px;width:2px;height:8px;background:#06111d;border-radius:1px}
+.scrub-thumb{position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(45,214,214,.25)}
+.scrub-tip{position:absolute;bottom:24px;transform:translateX(-50%);white-space:nowrap;font-size:12px;padding:4px 8px;border-radius:6px;background:#0d1f35;border:1px solid var(--line);opacity:0;pointer-events:none;transition:opacity .15s}
+.scrub:hover .scrub-tip{opacity:1}
+.cbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;min-width:36px;padding:0 10px;border-radius:8px;border:1px solid transparent;background:transparent;cursor:pointer;color:var(--ink);font-size:13px;font-weight:600}
+.cbtn:hover{background:rgba(255,255,255,.07)}
+.cbtn svg{width:20px;height:20px}
+.cbtn.tog{border-color:var(--line);color:var(--muted)}
+.cbtn.tog[aria-pressed="true"]{color:#04101c;background:var(--teal);border-color:var(--teal)}
+.ctime{font-family:var(--f-mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cchap{flex:1;min-width:120px;font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cchap b{color:var(--teal);font-family:var(--f-mono);font-weight:600;margin-right:6px}
+
+/* below the player */
+.below{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:860px){.below{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--bg-2);border:1px solid var(--line);border-radius:14px;padding:18px 18px 8px;min-width:0}
+.panel h2{font-family:var(--f-display);font-size:18px;margin:0 0 4px}
+.panel .ph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.panel .sub{color:var(--dim);font-size:13px;margin:0}
+.chap{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.chap button{width:100%;display:grid;grid-template-columns:40px 1fr auto;gap:8px;align-items:center;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:9px;cursor:pointer;color:var(--muted)}
+.chap button:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+.chap button.cur{background:rgba(19,194,194,.12);color:#fff}
+.chap .n{font-family:var(--f-mono);font-size:12px;color:var(--teal)}
+.chap .tc{font-family:var(--f-mono);font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.script{display:flex;flex-direction:column;gap:18px;max-height:640px;overflow:auto;padding-right:6px;margin-bottom:10px}
+.sc-block h3{font-family:var(--f-display);font-size:15px;margin:0 0 4px;color:#fff}
+.sc-block h3 span{font-family:var(--f-mono);font-size:12px;color:var(--teal);font-weight:500;margin-right:8px}
+.sc-block .os{font-size:13px;color:var(--dim);margin:0 0 6px;max-width:75ch}
+.sc-line{display:grid;grid-template-columns:52px 1fr;gap:10px;padding:5px 8px;border-radius:8px;cursor:pointer;border:0;background:transparent;text-align:left;width:100%;color:var(--ink)}
+.sc-line:hover{background:rgba(255,255,255,.05)}
+.sc-line.cur{background:rgba(64,150,255,.16)}
+.sc-line .tc{font-family:var(--f-mono);font-size:12px;color:var(--sky);padding-top:3px;font-variant-numeric:tabular-nums}
+.copy{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer}
+.copy:hover{background:rgba(255,255,255,.06)}
+.foot{color:var(--dim);font-size:13px;text-align:center}
+
+/* ---------- shared light UI (app mock-ups) ---------- */
+.win{position:absolute;background:var(--ui-bg);border-radius:14px;overflow:hidden;box-shadow:0 40px 90px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08);color:var(--ui-text);font-family:var(--f-body)}
+.win-bar{position:absolute;left:0;right:0;top:0;height:36px;background:#e9edf2;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid #dde3ea}
+.win-bar b{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.win-bar b:nth-child(2){background:#ffbd2e}.win-bar b:nth-child(3){background:#28c840}
+.win-bar span{margin-left:16px;font-size:13px;color:#5b6b7d;background:#fff;border-radius:6px;padding:3px 14px}
+.ui-sider{position:absolute;left:0;top:36px;bottom:0;width:220px;background:#1a3353;color:#dbe6f3;padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+.ui-brand{display:flex;align-items:center;gap:10px;padding:2px 6px 16px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:10px}
+.ui-brand img{width:36px;height:36px}
+.ui-brand b{display:block;font-family:var(--f-display);font-size:15px;color:#fff;line-height:1.1}
+.ui-brand small{font-size:11px;color:#a9c0da}
+.ui-mi{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;font-size:13.5px}
+.ui-mi i{display:inline-flex;width:18px;height:18px}
+.ui-mi.act{background:rgba(255,255,255,.13);color:#fff;font-weight:600;box-shadow:inset 3px 0 0 #73d13d}
+.ui-head{position:absolute;left:220px;right:0;top:36px;height:56px;background:#fff;border-bottom:1px solid var(--ui-line);display:flex;align-items:center;padding:0 24px;gap:14px}
+.ui-head h4{margin:0;font-size:17px;font-family:var(--f-display);font-weight:700;color:#1a3353}
+.ui-head .sp{flex:1}
+.ui-head .clk{font-family:var(--f-mono);font-size:13px;color:var(--ui-sub)}
+.ui-bell{position:relative;display:inline-flex;width:22px;height:22px;color:#1a3353}
+.ui-bell em{position:absolute;top:-7px;right:-9px;min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.ui-av{width:32px;height:32px;border-radius:50%;background:#2d5f8a;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.card{position:absolute;background:var(--ui-card);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 2px 10px rgba(26,51,83,.06);border:1px solid #edf0f3}
+.card-t{font-family:var(--f-display);font-weight:700;font-size:15px;color:#1a3353;padding:14px 18px;border-bottom:1px solid var(--ui-line);display:flex;align-items:center;gap:8px}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:5px;border:1px solid;white-space:nowrap}
+.tag[data-state="pending"]{color:#d46b08;background:#fff7e6;border-color:#ffd591}
+.tag[data-state="ok"]{color:#389e0d;background:#f6ffed;border-color:#b7eb8f}
+.tag[data-state="bad"]{color:#cf1322;background:#fff1f0;border-color:#ffa39e}
+.tag[data-state="re"]{color:#0958d9;background:#e6f4ff;border-color:#91caff}
+.ui-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 18px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid var(--ui-line-2);background:#fff;color:#1f1f1f;transition:transform .15s, box-shadow .3s}
+.ui-btn.pri{background:#1a3353;border-color:#1a3353;color:#fff}
+.ui-btn.ok{background:#389e0d;border-color:#389e0d;color:#fff}
+.ui-btn.click,.press{transform:scale(.94)}
+.ui-btn.glow{box-shadow:0 0 0 6px rgba(82,196,26,.3)}
+.cursor{position:absolute;left:0;top:0;width:30px;height:30px;z-index:15;pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+.cursor::after{content:"";position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:3px solid #1677ff;opacity:0;transform:scale(.4)}
+.cursor.click::after{animation:ripple .45s ease-out}
+@keyframes ripple{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(1.6)}}
+.toast{position:absolute;display:flex;align-items:center;gap:10px;background:#fff;border-radius:10px;padding:12px 16px;box-shadow:0 12px 30px rgba(0,0,0,.18);font-size:14px;color:#1f1f1f;z-index:12;border:1px solid #edf0f3}
+.toast i{display:inline-flex;width:22px;height:22px;border-radius:50%;background:#f6ffed;color:#389e0d;padding:3px}
+
+/* ---------- S1 open ---------- */
+.s-open .lp{position:absolute;left:0;right:0;top:250px;display:flex;justify-content:center;align-items:center;gap:56px}
+.s-open .lp img{height:230px;width:auto}
+.s-open .lp i{width:2px;height:180px;background:linear-gradient(180deg,transparent,rgba(169,192,218,.6),transparent)}
+.s-open .k1{position:absolute;left:0;right:0;top:540px;text-align:center;font-family:var(--f-mono);font-size:20px;letter-spacing:.32em;text-transform:uppercase;color:var(--muted)}
+.s-open .k2{position:absolute;left:0;right:0;top:590px;text-align:center;font-family:var(--f-display);font-weight:700;font-size:46px;color:#fff}
+.sweep{position:absolute;top:0;bottom:0;width:340px;left:-400px;background:linear-gradient(90deg,transparent,rgba(126,184,218,.13),transparent);transform:skewX(-18deg);animation:sweep 6s ease-in-out infinite}
+@keyframes sweep{0%{left:-400px}60%,100%{left:1700px}}
+
+/* ---------- S2 title ---------- */
+.s-title .big{position:absolute;left:0;right:0;top:190px;text-align:center;font-family:var(--f-display);font-weight:800;font-size:250px;letter-spacing:-.03em;line-height:1}
+.s-title .big span{display:inline-block;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:1000px 100%}
+.s-title .big span:nth-child(1){background-position:0 0}.s-title .big span:nth-child(2){background-position:-180px 0}.s-title .big span:nth-child(3){background-position:-360px 0}.s-title .big span:nth-child(4){background-position:-540px 0}.s-title .big span:nth-child(5){background-position:-760px 0}
+.s-title .big span[data-at]{transform:translateY(120px) rotate(6deg)}
+.s-title .big span[data-at].on{transform:none}
+.s-title .sub{position:absolute;left:0;right:0;top:470px;text-align:center;font-family:var(--f-display);font-weight:600;font-size:46px;color:#fff;min-height:60px}
+.s-title .rule{position:absolute;left:600px;width:400px;top:550px;height:3px;background:var(--grad);border-radius:3px}
+.s-title .meta{position:absolute;left:0;right:0;top:582px;text-align:center;font-size:24px;color:var(--muted)}
+.pills{position:absolute;left:0;right:0;top:650px;display:flex;justify-content:center;gap:18px}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:12px 22px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(169,192,218,.25);font-size:21px;font-weight:600}
+.pill i{display:inline-flex;width:22px;height:22px;color:var(--teal)}
+
+/* ---------- S3 before ---------- */
+.s-before .mute{position:absolute;inset:0;background:radial-gradient(ellipse at 40% 30%,#2a2d33,#141518 75%)}
+.s-before .grain{position:absolute;inset:0;opacity:.22;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>")}
+.s-before .bh{position:absolute;left:80px;top:110px;width:700px;font-size:76px}
+.s-before .bh em{font-style:normal;color:#ff7875}
+.words{position:absolute;left:80px;top:300px;width:720px;display:flex;flex-wrap:wrap;gap:12px}
+.word{position:relative;font-family:var(--f-display);font-weight:700;font-size:30px;color:#d9d9d9;padding:6px 16px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.word::after{content:"";position:absolute;left:10px;right:10px;top:52%;height:3px;background:#ff4d4f;transform:scaleX(0);transform-origin:left;transition:transform .5s ease .5s}
+.word.on::after{transform:scaleX(1)}
+.paper{position:absolute}
+.paper > div{width:100%;height:100%;border-radius:6px;box-shadow:0 24px 50px rgba(0,0,0,.5)}
+.logbook > div{background:#efe9da;color:#2b3550;padding:20px 24px;transform:rotate(-3deg);background-image:repeating-linear-gradient(#efe9da 0 35px,#c9d4e6 35px 36px)}
+.logbook h5{margin:0 0 6px;font-family:var(--f-hand);font-size:34px;font-weight:700;color:#7a2e2e}
+.logbook p{margin:0;font-family:var(--f-hand);font-size:25px;line-height:36px;white-space:nowrap}
+.logbook s{color:#a23b3b}
+.sheet > div{background:#fbfbfb;transform:rotate(1.5deg);overflow:hidden;color:#262626}
+.sheet .xl-bar{height:34px;background:#217346;color:#fff;font-size:14px;display:flex;align-items:center;padding:0 14px;font-weight:600}
+.sheet table{border-collapse:collapse;width:100%;font-family:var(--f-mono);font-size:15px}
+.sheet td,.sheet th{border:1px solid #d9d9d9;padding:6px 8px;text-align:left;white-space:nowrap;transition:background .5s,color .5s}
+.sheet th{background:#f2f2f2;font-weight:600;color:#595959}
+.sheet .bad{background:#ffccc7;color:#a8071a;font-weight:600}
+.inbox > div{background:#fff;transform:rotate(2deg);color:#262626;overflow:hidden}
+.inbox .ib-t{height:40px;background:#f0f0f0;display:flex;align-items:center;gap:8px;padding:0 16px;font-weight:600;font-size:15px;border-bottom:1px solid #e5e5e5}
+.inbox .ib-r{display:flex;gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid #f0f0f0;font-size:15px}
+.inbox .ib-r b{width:9px;height:9px;border-radius:50%;background:#1677ff;flex:none}
+.inbox .ib-r span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inbox .ib-r small{color:#8c8c8c;font-size:13px}
+.phone > div{background:#1f2125;transform:rotate(-2deg);border:1px solid #3a3d44;display:flex;align-items:center;gap:18px;padding:22px}
+.phone .ring{width:64px;height:64px;border-radius:50%;background:#3a1d1d;color:#ff7875;display:flex;align-items:center;justify-content:center;flex:none;animation:ring 1.2s ease-in-out infinite}
+.phone .ring i{display:inline-flex;width:30px;height:30px}
+@keyframes ring{0%,100%{transform:rotate(0)}10%,30%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}50%{transform:rotate(0)}}
+.phone b{display:block;font-size:20px;color:#fff}
+.phone small{font-size:15px;color:#a6a6a6}
+.calpg > div{background:#fff;transform:rotate(1deg);overflow:hidden;color:#262626;text-align:center}
+.calpg .cp-h{background:#a8071a;color:#fff;font-weight:700;padding:8px;font-size:16px;letter-spacing:.1em}
+.calpg .cp-n{font-family:var(--f-display);font-size:64px;font-weight:800;line-height:1.1;margin-top:8px;color:#262626}
+.calpg .cp-s{font-size:15px;color:#8c8c8c}
+
+/* ---------- S4 pipeline ---------- */
+.s-pipe .ph1{position:absolute;left:0;right:0;top:130px;text-align:center;font-size:84px}
+.s-pipe .ph2{position:absolute;left:0;right:0;top:240px;text-align:center;font-size:26px;color:var(--muted)}
+.node{position:absolute;top:350px;width:320px;height:250px;border-radius:20px;background:linear-gradient(180deg,rgba(26,51,83,.72),rgba(13,31,53,.82));backdrop-filter:blur(12px);border:1px solid rgba(126,184,218,.25);padding:28px;box-shadow:0 30px 60px rgba(0,0,0,.35)}
+.node .ni{width:64px;height:64px;border-radius:16px;display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+.node .ni i{display:inline-flex;width:32px;height:32px}
+.node h3{margin:0 0 6px;font-family:var(--f-display);font-size:29px;color:#fff}
+.node p{margin:0;font-size:18px;color:var(--muted);line-height:1.45}
+.conn{position:absolute;top:470px;height:4px;background:rgba(126,184,218,.25);border-radius:2px;overflow:hidden}
+.conn b{position:absolute;top:-3px;width:10px;height:10px;border-radius:50%;background:var(--teal);box-shadow:0 0 12px var(--teal);animation:flow 1.6s linear infinite}
+.conn b:nth-child(2){animation-delay:-.55s}.conn b:nth-child(3){animation-delay:-1.1s}
+@keyframes flow{from{left:-12px}to{left:100%}}
+.live{position:absolute;left:0;right:0;top:660px;display:flex;justify-content:center;align-items:center;gap:14px;font-size:24px;color:#fff;font-weight:600}
+.live .dot{width:16px;height:16px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(82,196,26,.7);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 18px rgba(82,196,26,0)}100%{box-shadow:0 0 0 0 rgba(82,196,26,0)}}
+.live small{font-family:var(--f-mono);font-size:15px;color:var(--teal);letter-spacing:.2em}
+
+/* ---------- S5 portal ---------- */
+.fl{position:absolute;width:300px}
+.fl label{display:block;font-size:13px;color:var(--ui-sub);margin-bottom:6px;font-weight:600}
+.fl label em{color:var(--red);font-style:normal}
+.inp{height:40px;border:1px solid var(--ui-line-2);border-radius:8px;background:#fff;display:flex;align-items:center;padding:0 12px;font-size:15px;color:#1f1f1f;gap:8px;transition:border-color .3s,box-shadow .3s}
+.inp.focus{border-color:#1677ff;box-shadow:0 0 0 3px rgba(22,119,255,.15)}
+.inp .ph{color:#bfbfbf}
+.unit{display:inline-flex;margin-left:auto;border:1px solid var(--ui-line-2);border-radius:6px;overflow:hidden;font-size:12px;font-weight:600}
+.unit span{padding:3px 8px;color:var(--ui-muted)}
+.unit span.act{background:#1a3353;color:#fff}
+.conv{height:40px;border-radius:8px;background:#f6ffed;border:1px dashed #95de64;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:15px;color:#237804}
+.conv b{font-family:var(--f-mono);font-size:17px}
+.conv small{color:#5b8c00;font-size:12px}
+.kept{display:inline-flex;margin-top:8px;font-size:12px;color:#0958d9;background:#e6f4ff;border-radius:5px;padding:2px 8px;font-weight:600}
+.cells{position:absolute;left:24px;right:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.cellopt{border:1.5px solid var(--ui-line-2);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--ui-sub);background:#fff;transition:border-color .3s,box-shadow .3s,background .3s}
+.cellopt b{display:block;font-size:14px;color:#1f1f1f;margin-bottom:6px}
+.cellopt .bar{height:7px;border-radius:4px;background:#f0f0f0;overflow:hidden;margin-bottom:5px}
+.cellopt .bar i{display:block;height:100%;border-radius:4px}
+.cellopt.sel{border-color:#1677ff;background:#f0f7ff;box-shadow:0 0 0 3px rgba(22,119,255,.12)}
+.cellopt.full{opacity:.55}
+.loadrow{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid var(--ui-line);font-size:13.5px}
+.loadrow i{display:inline-flex;width:30px;height:30px;border-radius:8px;background:#e6f4ff;color:#1677ff;padding:6px;flex:none}
+.loadrow span{flex:1}
+.loadrow b{font-family:var(--f-mono);font-size:13px}
+.empty{padding:18px;font-size:13px;color:var(--ui-muted)}
+.empty:not(.on){display:none}
+
+/* ---------- S6 smart checks ---------- */
+.s-smart .sh{position:absolute;left:0;right:0;top:110px;text-align:center;font-size:62px}
+.panels3{position:absolute;left:80px;right:80px;top:230px;display:grid;grid-template-columns:repeat(3,1fr);gap:30px}
+.pc{height:520px}
+.pc > .pin{height:100%;border-radius:18px;background:#fff;color:#1f1f1f;padding:26px;display:flex;flex-direction:column;gap:16px;position:relative;transition:filter .6s,transform .6s,box-shadow .6s;filter:saturate(.25) brightness(.62);transform:scale(.97)}
+.pc > .pin.focus{filter:none;transform:none;box-shadow:0 0 0 3px rgba(45,214,214,.7),0 30px 60px rgba(0,0,0,.35)}
+.pin .pt{display:flex;align-items:center;gap:12px}
+.pin .pt i{display:inline-flex;width:46px;height:46px;border-radius:12px;padding:11px;color:#fff}
+.pin .pt h3{margin:0;font-family:var(--f-display);font-size:24px;color:#1a3353}
+.pin .pd{margin:0;font-size:15px;color:var(--ui-sub)}
+.pop{border-radius:10px;border:1px solid #91caff;background:#f0f7ff;padding:14px;font-size:15px;color:#1f1f1f}
+.pop b{color:#0958d9}
+.pop .row{display:flex;gap:10px;margin-top:10px}
+.okline{display:flex;align-items:center;gap:8px;color:#389e0d;font-weight:600;font-size:15px}
+.okline i{display:inline-flex;width:20px;height:20px}
+.file{display:flex;align-items:center;gap:12px;border:1px solid var(--ui-line-2);border-radius:10px;padding:12px}
+.file i{display:inline-flex;width:40px;height:40px;border-radius:8px;background:#217346;color:#fff;padding:9px}
+.file b{display:block;font-size:15px}
+.file small{color:var(--ui-muted);font-size:13px}
+.prog{height:8px;border-radius:4px;background:#f0f0f0;overflow:hidden}
+.prog i{display:block;height:100%;width:calc(var(--p,0) * 1%);background:linear-gradient(90deg,#1677ff,#13c2c2)}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chip{border-radius:8px;background:#f6ffed;border:1px solid #b7eb8f;padding:7px 10px;font-size:13px;color:#237804;font-weight:600}
+.chip small{display:block;font-family:var(--f-mono);font-weight:500;color:#5b8c00;font-size:11.5px}
+.gate{border-radius:10px;background:#fff1f0;border:1px solid #ffa39e;padding:14px;color:#a8071a;font-size:15px;font-weight:600;display:flex;gap:10px;align-items:flex-start}
+.gate i{display:inline-flex;width:22px;height:22px;flex:none}
+.bigbar{height:16px;border-radius:8px;background:#f0f0f0;overflow:hidden}
+.bigbar i{display:block;height:100%;width:calc(var(--p,0) * 1%);background:linear-gradient(90deg,#fa8c16,#ff4d4f)}
+.barl{display:flex;justify-content:space-between;font-size:14px;color:var(--ui-sub);margin-bottom:6px}
+.barl b{font-family:var(--f-mono);color:#cf1322}
+
+/* ---------- S7 admin ---------- */
+.kpi{display:flex;flex-direction:column;justify-content:center;padding:0 20px;gap:2px}
+.kpi small{font-size:13px;color:var(--ui-muted);font-weight:600}
+.kpi b{font-family:var(--f-display);font-size:32px;display:inline-block}
+.tbl-h,.tr{display:grid;grid-template-columns:190px 1fr 130px 130px 150px;align-items:center;padding:0 20px;gap:12px}
+.tbl-h{height:40px;background:#fafafa;font-size:12.5px;font-weight:700;color:var(--ui-sub);border-bottom:1px solid var(--ui-line)}
+.tr{height:52px;border-bottom:1px solid var(--ui-line);font-size:14px;transition:background-color .8s}
+.tr .id{font-family:var(--f-mono);font-size:13px;color:#1a3353;font-weight:600}
+.tr .num{font-family:var(--f-mono);font-size:13px}
+.tr.flash{background:#fffbe6}
+.tr.sel{background:#e6f4ff}
+.drawer{position:absolute;right:0;top:92px;width:440px;height:628px;background:#fff;box-shadow:-20px 0 40px rgba(0,0,0,.14);border-left:1px solid var(--ui-line);transform:translateX(105%);transition:transform .6s cubic-bezier(.2,.8,.2,1);z-index:8}
+.drawer.open{transform:none}
+.dr-h{padding:18px 24px;border-bottom:1px solid var(--ui-line)}
+.dr-h b{font-family:var(--f-mono);font-size:15px;color:#1a3353}
+.dr-h p{margin:4px 0 0;font-size:13px;color:var(--ui-muted)}
+.dr-sec{padding:14px 24px;border-bottom:1px solid var(--ui-line);font-size:14px}
+.dr-sec h6{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted)}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:4px 10px}
+.kv span{color:var(--ui-muted)}
+.mini-g{display:flex;align-items:center;gap:14px}
+.mini-g svg{width:70px;height:70px}
+.dr-btns{position:absolute;right:24px;bottom:24px;display:flex;gap:10px}
+.note{position:absolute;width:300px;background:#fff;border-radius:10px;border:1px solid #ffa39e;box-shadow:0 14px 30px rgba(0,0,0,.18);padding:12px 14px;font-size:13.5px;z-index:9}
+.note b{color:#cf1322;display:block;margin-bottom:2px}
+.hist{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ui-sub)}
+.hist i{width:8px;height:8px;border-radius:50%;display:inline-block}
+
+/* ---------- S8 capacity ---------- */
+.s-cap .ch{position:absolute;left:0;right:0;top:110px;text-align:center;font-size:62px}
+.gauges{position:absolute;left:95px;top:230px;display:grid;grid-template-columns:repeat(4,330px);gap:30px}
+.gcard{height:350px;border-radius:20px;background:rgba(13,31,53,.85);border:1px solid rgba(126,184,218,.2);display:flex;flex-direction:column;align-items:center;padding:24px 20px;position:relative;transition:box-shadow .5s,border-color .5s}
+.gcard .gw{position:relative;width:210px;height:210px}
+.gcard svg{width:210px;height:210px;transform:rotate(-90deg)}
+.g-bg{fill:none;stroke:rgba(126,184,218,.15);stroke-width:18}
+.g-arc{fill:none;stroke-width:18;stroke-linecap:round;stroke-dasharray:502.65;stroke-dashoffset:502.65}
+.g-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--f-display);font-weight:800;font-size:54px;color:#fff;font-variant-numeric:tabular-nums}
+.gcard h4{margin:14px 0 2px;font-family:var(--f-display);font-size:24px;color:#fff}
+.gcard p{margin:0;font-size:16px;color:var(--muted);font-variant-numeric:tabular-nums}
+.gcard[data-at].on{clip-path:none} /* the shared .on clip-path would cut off the flag and alert glow */
+.gcard.alert{border-color:#ff4d4f;box-shadow:0 0 0 4px rgba(255,77,79,.25),0 0 50px rgba(255,77,79,.3)}
+.flag{position:absolute;top:-18px;right:18px;background:#ff4d4f;color:#fff;font-weight:700;font-size:15px;padding:6px 14px;border-radius:999px;box-shadow:0 8px 20px rgba(255,77,79,.4)}
+.rule1{position:absolute;left:0;right:0;top:620px;display:flex;justify-content:center;align-items:center;gap:16px}
+.rule1 .lbl{font-family:var(--f-display);font-weight:700;font-size:24px;color:#fff;margin-right:8px}
+.rchip{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:rgba(82,196,26,.12);border:1px solid rgba(82,196,26,.45);color:#b7eb8f;font-weight:600;font-size:19px}
+.rchip i{display:inline-flex;width:20px;height:20px}
+.rline{width:40px;height:2px;background:rgba(82,196,26,.45)}
+
+/* ---------- S9 map/calendar ---------- */
+.mapbox{position:absolute;left:80px;top:150px;width:660px;height:630px;border-radius:20px;background:rgba(13,31,53,.85);border:1px solid rgba(126,184,218,.2);padding:22px}
+.boxt{font-family:var(--f-display);font-weight:700;font-size:22px;color:#fff;margin:0 0 4px}
+.boxs{font-size:15px;color:var(--muted);margin:0}
+.hexes{position:absolute;left:50px;top:110px;width:600px;height:440px}
+.hex{position:absolute;width:150px;height:170px}
+.hex > div{width:100%;height:100%;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:linear-gradient(160deg,#2d5f8a,#1a3353);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;font-weight:700;font-size:16px;line-height:1.15}
+.hex small{display:block;font-size:12px;font-weight:500;color:#a9c0da;margin-top:4px}
+.pin2{position:absolute;width:20px;height:20px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 4px 8px rgba(0,0,0,.4)}
+.pin2[data-at]{transform:rotate(-45deg) translateY(-50px)}
+.pin2[data-at].on{transform:rotate(-45deg)}
+.legend{position:absolute;left:22px;bottom:20px;display:flex;gap:18px;font-size:14px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%}
+.calbox{position:absolute;left:780px;top:150px;width:740px;height:400px;border-radius:20px;background:#fff;color:#1f1f1f;padding:22px 26px}
+.calbox .boxt{color:#1a3353}.calbox .boxs{color:var(--ui-sub)}
+.cal-w{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:14px;font-size:12px;font-weight:700;color:var(--ui-muted);text-align:center}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:6px}
+.cal-d{height:44px;border-radius:8px;font-size:13px;font-weight:600;display:flex;align-items:flex-start;justify-content:flex-end;padding:4px 7px;color:#1a3353;background:color-mix(in srgb,#52c41a calc(var(--v) * 100%),#f5f7fa)}
+.cal-d.hi{outline:3px solid #1677ff;outline-offset:1px}
+.caltip{position:absolute;left:470px;top:150px;background:#1a3353;color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;box-shadow:0 12px 26px rgba(0,0,0,.25);z-index:3}
+.caltip b{display:block;font-family:var(--f-mono)}
+.relbox{position:absolute;left:780px;top:570px;width:740px;height:210px;border-radius:20px;background:rgba(13,31,53,.85);border:1px solid rgba(126,184,218,.2);padding:18px 24px}
+.relbox svg{position:absolute;left:0;top:0;width:740px;height:210px}
+.rel-line{fill:none;stroke-width:2.5;stroke-dasharray:400;stroke-dashoffset:400;transition:stroke-dashoffset 1.2s ease}
+.rel-line.on{stroke-dashoffset:0}
+.rnode{position:absolute;padding:7px 14px;border-radius:999px;font-size:14px;font-weight:600;white-space:nowrap}
+
+/* ---------- S10 VERA ---------- */
+.chat{position:absolute;left:110px;top:130px;width:860px;height:640px;border-radius:20px;background:#fff;color:#1f1f1f;overflow:hidden;box-shadow:0 40px 90px rgba(0,0,0,.45)}
+.chat-h{height:72px;background:#1a3353;display:flex;align-items:center;gap:14px;padding:0 24px;color:#fff}
+.orb2{width:44px;height:44px;border-radius:50%;background:conic-gradient(from 0deg,#4096ff,#2dd6d6,#73d13d,#4096ff);animation:spin 5s linear infinite;box-shadow:0 0 22px rgba(45,214,214,.6);position:relative}
+.orb2::after{content:"";position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#bfe8ff 40%,#1a3353 100%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.chat-h b{font-family:var(--f-display);font-size:20px;display:block}
+.chat-h small{font-size:13px;color:#a9c0da}
+.msgs{padding:28px;display:flex;flex-direction:column;gap:18px}
+.msg{max-width:78%;padding:14px 18px;border-radius:16px;font-size:19px;line-height:1.5}
+.msg.u{align-self:flex-end;background:#1a3353;color:#fff;border-bottom-right-radius:4px}
+.msg.v{align-self:flex-start;background:#f0f5ff;color:#1f1f1f;border-bottom-left-radius:4px;min-height:54px}
+.msg.v .vn{display:block;font-size:12px;font-weight:700;color:#0958d9;letter-spacing:.08em;margin-bottom:4px}
+.dots{display:inline-flex;gap:6px;padding:6px 0}
+.dots:not(.on){display:none}
+.dots i{width:9px;height:9px;border-radius:50%;background:#91caff;animation:dots 1.1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dots{0%,80%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-6px);opacity:1}}
+.src{align-self:flex-start;display:flex;gap:8px;flex-wrap:wrap}
+.src span{font-size:13px;border-radius:6px;padding:4px 10px;background:#f6ffed;border:1px solid #b7eb8f;color:#389e0d;font-weight:600}
+.vside{position:absolute;left:1030px;top:150px;width:470px;display:flex;flex-direction:column;gap:18px}
+.vbig{display:flex;align-items:center;gap:20px;margin-bottom:10px}
+.vbig .orb2{width:96px;height:96px}
+.vbig .orb2::after{inset:14px}
+.vbig h3{margin:0;font-family:var(--f-display);font-size:58px;color:#fff;line-height:1}
+.vbig p{margin:4px 0 0;color:var(--muted);font-size:18px}
+.vf{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:14px;background:rgba(13,31,53,.85);border:1px solid rgba(126,184,218,.2)}
+.vf i{display:inline-flex;width:40px;height:40px;border-radius:10px;padding:9px;background:rgba(45,214,214,.14);color:var(--teal);flex:none}
+.vf b{display:block;font-size:19px;color:#fff}
+.vf span{font-size:15px;color:var(--muted)}
+
+/* ---------- S11 before/after ---------- */
+.s-ba .bah{position:absolute;left:0;right:0;top:92px;text-align:center;font-size:58px}
+.bacol{position:absolute;top:186px;width:680px;display:flex;flex-direction:column;gap:10px}
+.bacol.l{left:100px}.bacol.r{left:820px}
+.bahd{display:flex;align-items:center;gap:12px;font-family:var(--f-mono);font-size:17px;letter-spacing:.24em;font-weight:600;margin-bottom:4px}
+.bahd i{width:12px;height:12px;border-radius:50%}
+.barow{height:62px;border-radius:12px;display:flex;align-items:center;gap:14px;padding:0 18px;font-size:20px}
+.bacol.l .barow{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:#bfbfbf}
+.bacol.r .barow{background:linear-gradient(90deg,rgba(26,51,83,.95),rgba(45,95,138,.55));border:1px solid rgba(115,209,61,.35);color:#fff;font-weight:500}
+.barow .ic{display:inline-flex;width:32px;height:32px;border-radius:50%;padding:6px;flex:none}
+.bacol.l .ic{background:rgba(255,77,79,.15);color:#ff7875}
+.bacol.r .ic{background:rgba(82,196,26,.2);color:#95de64}
+.divider{position:absolute;left:799px;top:186px;width:2px;height:530px;background:var(--grad);border-radius:2px;box-shadow:0 0 20px rgba(45,214,214,.6)}
+.divider[data-at]{transform:scaleY(0);transform-origin:top}
+.divider[data-at].on{transform:none}
+.baband{position:absolute;left:0;right:0;top:730px;text-align:center;font-family:var(--f-display);font-weight:700;font-size:30px;color:#fff}
+
+/* ---------- S12 close ---------- */
+.s-close .cl{position:absolute;left:0;right:0;top:150px;display:flex;justify-content:center;align-items:center;gap:52px}
+.s-close .cl img{height:190px}
+.s-close .cl i{width:2px;height:150px;background:linear-gradient(180deg,transparent,rgba(169,192,218,.6),transparent)}
+.s-close .c1{position:absolute;left:0;right:0;top:390px;text-align:center;font-size:150px}
+.s-close .c2{position:absolute;left:0;right:0;top:560px;text-align:center;font-family:var(--f-display);font-weight:600;font-size:38px;color:#fff}
+.s-close .c3{position:absolute;left:0;right:0;top:630px;text-align:center;font-size:28px;color:var(--teal);font-weight:600}
+.s-close .c4{position:absolute;left:0;right:0;top:690px;text-align:center;font-family:var(--f-mono);font-size:15px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+.endbtn{position:absolute;right:48px;top:40px;z-index:40;display:inline-flex;align-items:center;gap:10px;border:1px solid rgba(169,192,218,.35);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:12px 22px;font-size:20px;font-weight:600;cursor:pointer}
+.endbtn[hidden]{display:none}
+.endbtn svg{width:22px;height:22px}
+
+/* ---------- drone footage layers ---------- */
+.foot-v{position:absolute;inset:0;overflow:hidden;background:#06101c}
+.foot-v video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.foot-v .grade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,18,31,.62),rgba(7,18,31,.28) 42%,rgba(7,18,31,.88))}
+.foot-v .grade.heavy{background:radial-gradient(ellipse at 50% 45%,rgba(10,26,46,.62),rgba(7,18,31,.9) 75%)}
+.foot-v .tint{position:absolute;inset:0;background:linear-gradient(120deg,rgba(22,119,255,.22),rgba(19,194,194,.08) 50%,rgba(82,196,26,.16));mix-blend-mode:soft-light}
+.foot-tag{position:absolute;left:48px;bottom:30px;font-family:var(--f-mono);font-size:13px;letter-spacing:.18em;color:rgba(230,237,243,.7);text-transform:uppercase;display:flex;align-items:center;gap:10px;z-index:3}
+.foot-tag b{width:8px;height:8px;border-radius:50%;background:#ff4d4f;box-shadow:0 0 10px #ff4d4f}
+
+/* ---------- kinetic type (scattered letters, blur-in words, giant crawl, word roll) ---------- */
+.sl,.wd{display:inline-block;white-space:pre}
+[data-at].sl{transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(1.7);filter:blur(10px);transition:opacity .5s ease,transform 1.1s cubic-bezier(.2,.8,.2,1),filter .9s ease}
+[data-at].sl.on{transform:none;filter:none}
+.giant{position:absolute;left:0;white-space:nowrap;font-family:var(--f-display);font-weight:800;font-size:300px;line-height:1;letter-spacing:-.03em;color:transparent;-webkit-text-stroke:2px rgba(126,184,218,.16);pointer-events:none}
+.roll{position:absolute;left:0;right:0;top:700px;display:flex;justify-content:center;align-items:center;gap:16px;font-family:var(--f-display);font-weight:700;font-size:40px;color:#fff}
+.roll-w{height:56px;overflow:hidden;position:relative;min-width:250px}
+.roll-c{display:flex;flex-direction:column}
+.roll-c span{height:56px;line-height:56px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.bigline{position:absolute;left:0;right:0;text-align:center;font-family:var(--f-display);font-weight:800;letter-spacing:-.02em;color:#fff;line-height:1.1}
+
+/* ---------- camera rigs ---------- */
+.cam{position:absolute;inset:0;transform-origin:800px 450px;will-change:transform}
+
+/* ---------- transitions ---------- */
+.tstar{position:absolute;left:50%;top:50%;width:200px;height:200px;margin:-100px 0 0 -100px;z-index:25;pointer-events:none;opacity:0}
+.tstar.go{animation:tstar 1.2s cubic-bezier(.7,0,.2,1)}
+@keyframes tstar{0%{opacity:1;transform:scale(0) rotate(-60deg)}48%{opacity:1;transform:scale(16) rotate(0)}100%{opacity:0;transform:scale(26) rotate(20deg)}}
+.tiris{position:absolute;inset:0;z-index:25;pointer-events:none;background:radial-gradient(circle,#ffffff,#d6f5f5 60%,#bfe8ff);clip-path:circle(0% at 50% 50%);opacity:0}
+.tiris.go{animation:tiris 1.1s ease}
+@keyframes tiris{0%{opacity:1;clip-path:circle(0% at 50% 50%)}42%{opacity:1;clip-path:circle(80% at 50% 50%)}100%{opacity:0;clip-path:circle(80% at 50% 50%)}}
+
+/* ---------- submitted ring ---------- */
+.done-ov{position:absolute;inset:0;z-index:18;background:rgba(5,14,26,.74);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.done-ring{position:relative;width:180px;height:180px}
+.done-ring svg{width:180px;height:180px;transform:rotate(-90deg)}
+.done-ring .g-bg{stroke-width:10}
+.done-ring .g-arc{stroke:#73d13d;stroke-width:10;filter:drop-shadow(0 0 12px rgba(115,209,61,.8))}
+.done-ring .chk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#95de64}
+.done-ring .chk i{width:84px;height:84px;display:inline-flex}
+.done-t{font-family:var(--f-display);font-weight:700;font-size:42px;color:#fff}
+.done-s{font-family:var(--f-mono);color:var(--teal);font-size:18px;letter-spacing:.08em}
+
+/* ---------- photos ---------- */
+.photo-card{position:absolute;width:380px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 30px 60px rgba(0,0,0,.5);z-index:6}
+.photo-card img{display:block;width:100%;height:214px;object-fit:cover}
+.photo-card div{padding:12px 16px;color:#1a3353;font-size:15px;font-weight:600}
+.photo-card small{display:block;color:#8c8c8c;font-weight:500;font-size:13px;font-family:var(--f-mono)}
+.ba-photos{position:absolute;left:100px;right:100px;top:190px;display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+.ba-ph{height:470px;border-radius:20px;overflow:hidden;position:relative;box-shadow:0 30px 60px rgba(0,0,0,.4)}
+.ba-ph img{width:100%;height:100%;object-fit:cover;animation:kb 9s ease-in-out infinite alternate}
+@keyframes kb{to{transform:scale(1.12) translate(-2%,-2%)}}
+.ba-ph span{position:absolute;left:18px;bottom:18px;font-family:var(--f-display);font-weight:800;font-size:34px;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.6)}
+.ba-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 50%,rgba(7,18,31,.7))}
+.ba-ph span{z-index:2}
+.marq{position:absolute;left:0;top:770px;display:flex;gap:16px;white-space:nowrap}
+.marq span{padding:10px 20px;border-radius:999px;border:1px solid rgba(169,192,218,.35);background:rgba(7,18,31,.55);backdrop-filter:blur(6px);color:#dbe6f3;font-size:19px;font-weight:600}
+.better{position:absolute;left:0;right:0;top:390px;text-align:center;font-family:var(--f-display);font-weight:800;font-size:76px;color:#fff;z-index:8}
+.dim-ov{position:absolute;inset:0;background:rgba(5,10,18,.86);z-index:7}
+
+/* MP4 export: only the stage, at 1920x1080 */
+body.render{margin:0;padding:0;background:#000;overflow:hidden}
+body.render .wrap{max-width:none;gap:0}
+body.render .top,body.render .controls,body.render .below,body.render .foot{display:none}
+body.render .player{border-radius:0;box-shadow:none}
+body.render .viewport{width:1920px;height:1080px}
+
+@media (prefers-reduced-motion: reduce){
+  .orb,.sweep,.conn b,.live .dot,.phone .ring,.orb2{animation:none!important}
+  .wipe.go{animation:none}
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="top-logos">
+      <img src="assets/emblogo.svg" alt="Environmental Management Bureau logo">
+      <span class="bar"></span>
+      <img src="assets/bagong-pilipinas.png" alt="Bagong Pilipinas logo">
+    </div>
+    <div class="top-text">
+      <div class="eyebrow">EMB Region III · Innovation Showcase</div>
+      <h1>ESWMP Software Demo</h1>
+      <p>A five-minute walkthrough of the Ecological Solid Waste Management Pipeline: how sanitary landfill monitoring worked before, and how the SLF Portal and Admin dashboard run it now. All names and figures shown are samples.</p>
+    </div>
+  </header>
+
+  <section class="player" id="player" aria-label="ESWMP demo player">
+    <div class="viewport" id="viewport">
+      <div id="stage">
+        <div class="grid-bg"></div>
+        <div class="orb o1"></div><div class="orb o2"></div>
+        <canvas id="fx" width="1600" height="900"></canvas>
+
+        <!-- 1. OPEN -->
+        <section class="scene s-open" data-start="0" data-end="12" data-title="Opening" data-label="" data-trans="none">
+          <div class="foot-v"><video src="media/open.mp4" data-voff="0" muted playsinline preload="auto"></video><div class="tint"></div><div class="grade"></div></div>
+          <div class="foot-tag fx-fade" data-at="0.8"><b></b>Aerial survey · Sanitary landfill, Region III</div>
+          <div class="sweep"></div>
+          <div class="lp">
+            <img src="assets/emblogo.svg" alt="" data-at="0.4" class="fx-blur">
+            <i data-at="1.2" class="fx-fade"></i>
+            <img src="assets/bagong-pilipinas.png" alt="" data-at="1.0" class="fx-blur">
+          </div>
+          <div class="k1" data-at="2.2">Environmental Management Bureau · Region III</div>
+          <div class="k2" data-scatter="4.0:0.035">EMB Region III <span class="grad-text">Innovations</span></div>
+        </section>
+
+        <!-- 2. TITLE -->
+        <section class="scene s-title" data-start="12" data-end="26" data-title="Introducing ESWMP" data-label="">
+          <div class="foot-v"><video src="media/title.mp4" data-voff="0" muted playsinline preload="auto"></video><div class="tint"></div><div class="grade heavy"></div></div>
+          <div class="giant" style="top:40px" data-kf='[[0,1700,0],[14,-2600,0]]' data-lin>SANITARY LANDFILL MONITORING</div>
+          <div class="giant" style="top:640px" data-kf='[[0,-2400,0],[14,600,0]]' data-lin>CENTRAL LUZON · REGION III</div>
+          <div class="big"><span data-at="0.3">E</span><span data-at="0.42">S</span><span data-at="0.54">W</span><span data-at="0.66">M</span><span data-at="0.78">P</span></div>
+          <div class="sub"><span data-type="30" data-tat="1.6">Ecological Solid Waste Management Pipeline</span></div>
+          <div class="rule fx-wipe" data-at="3.4"></div>
+          <div class="meta" data-at="4.4">Sanitary Landfill Monitoring System · Central Luzon</div>
+          <div class="pills">
+            <span class="pill fx-pop" data-at="7.6"><i data-ic="edit"></i>SLF Portal</span>
+            <span class="pill fx-pop" data-at="8.0"><i data-ic="check"></i>EMB Review</span>
+            <span class="pill fx-pop" data-at="8.4"><i data-ic="chart"></i>Live Monitoring</span>
+            <span class="pill fx-pop" data-at="8.8"><i data-ic="spark"></i>VERA Assistant</span>
+          </div>
+        </section>
+
+        <!-- 3. BEFORE -->
+        <section class="scene s-before" data-start="26" data-end="72" data-title="Before ESWMP" data-label="Before ESWMP" data-trans="none">
+          <div class="mute"></div><div class="grain"></div>
+          <h2 class="headline bh fx-left" data-at="6.8">Landfill monitoring ran on <em>paper.</em></h2>
+          <div class="words">
+            <span class="word fx-pop" data-at="7">Handwritten</span>
+            <span class="word fx-pop" data-at="8.6">Re-typed</span>
+            <span class="word fx-pop" data-at="14">Emailed</span>
+            <span class="word fx-pop" data-at="15.4">Couriered</span>
+            <span class="word fx-pop" data-at="21">Mixed units</span>
+            <span class="word fx-pop" data-at="23">5 spellings</span>
+            <span class="word fx-pop" data-at="29">Phoned in</span>
+            <span class="word fx-pop" data-at="37">Weeks late</span>
+          </div>
+          <div class="paper logbook fx-drop" data-at="7.4" style="left:80px;top:420px;width:420px;height:330px"><div>
+            <h5>Gate Logbook — Nov</h5>
+            <p>Nov 18 · Truck 14 · 3 loads?</p>
+            <p>Nov 18 · <s>Grn Haul</s> Green Haul · 12.5t</p>
+            <p>Nov 19 · (no entry)</p>
+            <p>Nov 20 · 2 trucks · 25 cu.m ??</p>
+            <p>Nov 21 · see next page…</p>
+          </div></div>
+          <div class="paper sheet fx-drop" data-at="8.6" style="left:540px;top:430px;width:600px;height:290px"><div>
+            <div class="xl-bar">Monthly_Report_FINAL_v3.xlsx</div>
+            <table>
+              <tr><th>Date</th><th>Hauler</th><th>Volume</th><th>Unit</th></tr>
+              <tr><td>11/18</td><td data-cls='[["bad",21,99]]'>Grn Haul Svc</td><td>12.5</td><td data-cls='[["bad",21,99]]'>tons</td></tr>
+              <tr><td>11/18</td><td data-cls='[["bad",22,99]]'>GREEN HAUL</td><td>25</td><td data-cls='[["bad",22,99]]'>cu.m</td></tr>
+              <tr><td>11/20</td><td data-cls='[["bad",23,99]]'>Green Haul Svcs.</td><td>3</td><td data-cls='[["bad",23,99]]'>trucks</td></tr>
+              <tr><td>11/21</td><td>???</td><td data-cls='[["bad",24,99]]'>#REF!</td><td></td></tr>
+            </table>
+          </div></div>
+          <div class="paper inbox fx-drop" data-at="14" style="left:900px;top:96px;width:600px;height:270px"><div>
+            <div class="ib-t"><i data-ic="mail" style="display:inline-flex;width:18px;height:18px"></i>Inbox — SWM Section</div>
+            <div class="ib-r"><b></b><span>RE: FWD: Monthly report (final)(2).xlsx</span><small>3 wks</small></div>
+            <div class="ib-r"><b></b><span>Courier: October logs (scanned, 41 pages)</span><small>2 wks</small></div>
+            <div class="ib-r"><b></b><span>Re: Missing September report — follow up</span><small>6 d</small></div>
+            <div class="ib-r"><b></b><span>Which unit should we use? tons or m³?</span><small>4 d</small></div>
+          </div></div>
+          <div class="paper phone fx-drop" data-at="29" style="left:1180px;top:410px;width:320px;height:150px"><div>
+            <span class="ring"><i data-ic="phone"></i></span>
+            <span><b>Calling SLF site office…</b><small>"How full is Cell 2 now?"</small></span>
+          </div></div>
+          <div class="paper calpg fx-drop" data-at="37" style="left:1180px;top:590px;width:320px;height:180px"><div>
+            <div class="cp-h">CONSOLIDATION</div>
+            <div class="cp-n">Day <span data-count="1:18:0" data-cat="37.4" data-dur="2.4">1</span></div>
+            <div class="cp-s">Still waiting for 3 facilities</div>
+          </div></div>
+          <div class="dim-ov fx-fade" data-at="41.2"></div>
+          <div class="better fx-fade" data-at="41.4"><span data-type="20" data-tat="41.8">There had to be a better way.</span></div>
+          <div class="foot-v fx-fade" data-at="0" data-out="6.4" style="z-index:9">
+            <video src="media/waste.mp4" data-voff="0" muted playsinline preload="auto"></video><div class="tint"></div><div class="grade"></div>
+            <div class="bigline" style="top:330px;font-size:86px" data-bw="0.5:0.28">Every load. Every cell.</div>
+            <div class="bigline" style="top:440px;font-size:86px" data-bw="2.6:0.28">Every day.</div>
+            <div class="foot-tag" style="bottom:120px"><b></b>Active cell · daily disposal</div>
+          </div>
+        </section>
+
+        <!-- 4. PIPELINE -->
+        <section class="scene s-pipe" data-start="72" data-end="92" data-title="One digital pipeline" data-label="The ESWMP Pipeline">
+          <div class="foot-v"><video src="media/facility.mp4" data-voff="0" muted playsinline preload="auto"></video><div class="tint"></div><div class="grade heavy"></div></div>
+          <h2 class="headline ph1 fx-blur" data-at="0.4">One <span class="grad-text">digital pipeline.</span></h2>
+          <div class="ph2" data-at="1.6">From the landfill gate to the regional office, in one system.</div>
+          <div class="node fx-scale" data-at="3" style="left:140px">
+            <div class="ni" style="background:rgba(22,119,255,.18);color:#69b1ff"><i data-ic="edit"></i></div>
+            <h3>SLF Portal</h3><p>Operators log disposal, upload files, and submit online.</p>
+          </div>
+          <div class="conn fx-wipe" data-at="5" style="left:460px;width:180px"><b></b><b></b><b></b></div>
+          <div class="node fx-scale" data-at="7" style="left:640px">
+            <div class="ni" style="background:rgba(250,140,22,.18);color:#ffc069"><i data-ic="check"></i></div>
+            <h3>EMB Review</h3><p>Personnel acknowledge valid records or return them with a note.</p>
+          </div>
+          <div class="conn fx-wipe" data-at="9" style="left:960px;width:180px"><b></b><b></b><b></b></div>
+          <div class="node fx-scale" data-at="10.5" style="left:1140px">
+            <div class="ni" style="background:rgba(82,196,26,.18);color:#95de64"><i data-ic="chart"></i></div>
+            <h3>Monitoring</h3><p>Maps, cell gauges, calendars and reports from the same record.</p>
+          </div>
+          <div class="live fx-pop" data-at="14"><span class="dot"></span>Every screen updates in real time <small>LIVE</small></div>
+          <div class="roll fx-fade" data-at="15.2" style="top:722px">Built for every
+            <span class="roll-w"><span class="roll-c" data-kf='[[0,0,0],[16,0,0],[16.4,0,-56],[17.2,0,-56],[17.6,0,-112],[18.4,0,-112],[18.8,0,-168]]'><span>load.</span><span>cell.</span><span>facility.</span><span>province.</span></span></span></div>
+        </section>
+
+        <!-- 5. PORTAL DATA ENTRY -->
+        <section class="scene s-portal" data-start="92" data-end="128" data-title="SLF Portal: Data Entry" data-label="SLF Portal · Data Entry" data-trans="iris">
+          <div class="done-ov fx-fade" data-at="33.4">
+            <div class="done-ring" data-gauge="100" data-gat="33.6" data-dur="0.9"><svg viewBox="0 0 180 180"><circle class="g-bg" cx="90" cy="90" r="80"/><circle class="g-arc" cx="90" cy="90" r="80"/></svg><span class="chk fx-pop" data-at="34.5"><i data-ic="check"></i></span></div>
+            <div class="done-t fx-fade" data-at="34.6">Submitted to EMB</div>
+            <div class="done-s fx-fade" data-at="34.9">SUB-2026-0418 · SLF ABC (Sample)</div>
+          </div>
+          <div class="ticker" data-seq='[[0,"Guided Data Entry"],[16.5,"Tons → m³, automatically"],[21.5,"Autosave to Drafts"],[27,"Cell placement before submit"],[33.5,"Submitted to EMB"]]'>Guided Data Entry</div>
+          <div class="cam" data-kf='[[0,0,70,0.82,20,-15],[2.4,0,0,1,0,0],[15.6,0,0,1,0,0],[16.7,80,-64,1.45,0,0],[21,80,-64,1.45,0,0],[22.1,0,0,1,0,0],[27.3,0,0,1,0,0],[28.4,76,-199,1.35,0,0],[31.2,76,-199,1.35,0,0],[32.2,0,0,1,0,0]]'>
+          <div class="win fx-scale" data-at="0.3" style="left:160px;top:105px;width:1280px;height:700px">
+            <div class="win-bar"><b></b><b></b><b></b><span>SLF Portal — EMBR3 ESWMP</span></div>
+            <div class="ui-sider">
+              <div class="ui-brand"><img src="assets/emblogo.svg" alt=""><span><b>EMBR3 ESWMP</b><small>SLF Portal</small></span></div>
+              <div class="ui-mi"><i data-ic="home"></i>Overview</div>
+              <div class="ui-mi act"><i data-ic="edit"></i>Data Entry</div>
+              <div class="ui-mi"><i data-ic="history"></i>Submission History</div>
+              <div class="ui-mi"><i data-ic="draft"></i>Drafts &amp; Scheduled</div>
+              <div class="ui-mi"><i data-ic="folder"></i>My Documents</div>
+              <div class="ui-mi"><i data-ic="inbox"></i>Requests</div>
+              <div class="ui-mi"><i data-ic="spark"></i>Ask VERA</div>
+            </div>
+            <div class="ui-head"><h4>Data Entry</h4><span style="font-size:13px;color:#8c8c8c">SLF ABC (Sample) · Tarlac</span><span class="sp"></span><span class="clk">Wed, 2 Dec 2026 · 9:41 AM</span><span class="ui-bell"><i data-ic="bell" style="display:inline-flex;width:22px;height:22px"></i></span><span class="ui-av">SA</span></div>
+
+            <div class="card" style="left:244px;top:116px;width:680px;height:560px">
+              <div class="card-t"><i data-ic="truck" style="display:inline-flex;width:18px;height:18px"></i>New disposal entry <span style="margin-left:auto;font-size:12px;color:#8c8c8c;font-weight:500;font-family:var(--f-body)">Load 1</span></div>
+              <div class="fl" style="left:24px;top:70px"><label>Disposal date <em>*</em></label><div class="inp" data-cls='[["focus",7.6,9.3]]'><span data-type="16" data-tat="7.8">02 Dec 2026</span></div></div>
+              <div class="fl" style="left:356px;top:70px"><label>Hauler <em>*</em></label><div class="inp" data-cls='[["focus",9.3,11.8]]'><span data-type="20" data-tat="9.5">Green Haul Services (Sample)</span></div></div>
+              <div class="fl" style="left:24px;top:150px"><label>Plate no. <em>*</em></label><div class="inp" data-cls='[["focus",11.8,13.3]]'><span data-type="12" data-tat="12">ABC 1234</span></div></div>
+              <div class="fl" style="left:356px;top:150px"><label>Waste type <em>*</em></label><div class="inp" data-cls='[["focus",13.3,14.8]]'><span data-type="20" data-tat="13.5">Residual</span><span style="margin-left:auto;color:#bfbfbf">▾</span></div></div>
+              <div class="fl" style="left:24px;top:230px"><label>Volume <em>*</em></label><div class="inp" data-cls='[["focus",14.8,21]]'><span data-type="6" data-tat="15">12.5</span><span class="unit"><span>m³</span><span data-cls='[["act",16,99]]'>tons</span></span></div>
+                <span class="kept fx-fade" data-at="18.6">Weighed reading kept: 12.5 t</span></div>
+              <div class="fl" style="left:356px;top:230px"><label>Converted for the record</label><div class="conv fx-wipe" data-at="17"><b>= 25.00 m³</b><small>m³ = tons ÷ 0.5</small></div></div>
+              <div class="fl" style="left:24px;top:330px;width:632px"><label>Place this load in a cell <em>*</em></label></div>
+              <div class="cells" style="top:356px">
+                <div class="cellopt"><b>Cell 1</b><div class="bar"><i style="width:42%;background:#52c41a"></i></div>42% used</div>
+                <div class="cellopt" data-cls='[["sel",28.9,99]]'><b>Cell 2</b><div class="bar"><i style="width:64%;background:#1677ff"></i></div>64% used</div>
+                <div class="cellopt full"><b>Cell 3</b><div class="bar"><i style="width:100%;background:#ff4d4f"></i></div>Full</div>
+              </div>
+              <div style="position:absolute;left:24px;right:24px;bottom:24px;display:flex;gap:12px;align-items:center">
+                <span style="font-size:13px;color:#8c8c8c" data-seq='[[0,"Not saved yet"],[22,"Autosaving…"],[23.4,"✓ Saved to Drafts · 9:41 AM"]]'>Not saved yet</span>
+                <span style="flex:1"></span>
+                <span class="ui-btn">Save draft</span>
+                <span class="ui-btn pri" data-cls='[["glow",32.8,36],["press",33,33.3]]'>Submit to EMB</span>
+              </div>
+            </div>
+
+            <div class="card" style="left:944px;top:116px;width:316px;height:250px">
+              <div class="card-t">Today's loads</div>
+              <div class="empty fx-fade" data-at="0" data-out="19">No loads yet.</div>
+              <div class="loadrow fx-fade" data-at="19"><i data-ic="truck"></i><span>ABC 1234 · Residual</span><b>25.00 m³</b></div>
+              <div class="loadrow fx-fade" data-at="19.4" style="color:#8c8c8c"><i data-ic="layers"></i><span>Cell</span><b data-seq='[[0,"—"],[28.9,"Cell 2"]]'>—</b></div>
+            </div>
+            <div class="card" style="left:944px;top:386px;width:316px;height:290px">
+              <div class="card-t"><i data-ic="draft" style="display:inline-flex;width:18px;height:18px"></i>Drafts &amp; Scheduled</div>
+              <div class="empty fx-fade" data-at="0" data-out="23.4">Drafts save themselves while you type.</div>
+              <div class="loadrow fx-fade" data-at="23.4"><i data-ic="draft"></i><span>Data Entry · 2 Dec<br><small style="color:#8c8c8c">Last saved 9:41 AM</small></span><span class="tag" data-state="re">Autosaved</span></div>
+            </div>
+
+            <div class="toast fx-right" data-at="23.4" data-out="27" style="right:24px;top:104px"><i data-ic="check"></i>Saved to Drafts automatically</div>
+            <div class="toast fx-right" data-at="33.4" style="right:24px;top:104px"><i data-ic="check"></i><span><b>Submitted</b> · SUB-2026-0418 sent to EMB</span></div>
+
+            <svg class="cursor" data-kf='[[0,1100,620],[6,1100,620],[7.5,418,226],[8.6,418,226],[9.2,750,226],[11,750,226],[11.7,418,306],[12.7,418,306],[13.2,750,306],[14,750,306],[14.7,400,386],[26.6,400,386],[28.6,584,507],[30.8,584,507],[32.6,830,632],[40,830,632]]' data-clicks="7.6,9.3,11.8,13.3,14.8,28.8,33" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#1a3353" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </div>
+          </div>
+        </section>
+
+        <!-- 6. SMART CHECKS -->
+        <section class="scene s-smart" data-start="128" data-end="150" data-title="Smart checks" data-label="SLF Portal · Smart Checks">
+          <h2 class="headline sh fx-blur" data-at="0.2">Clean data, <span class="grad-text">at the source.</span></h2>
+          <div class="panels3">
+            <div class="pc fx-scale" data-at="0.6"><div class="pin" data-cls='[["focus",0.8,7.6]]'>
+              <div class="pt"><i data-ic="users" style="background:#1677ff"></i><h3>Smart name matching</h3></div>
+              <p class="pd">Capitals, punctuation and spacing are ignored. A changed letter asks first.</p>
+              <div class="fl" style="position:relative;width:auto"><label>Hauler</label>
+                <div class="inp focus"><span class="fx-fade" data-at="0" data-out="5.1"><span data-type="16" data-tat="1.4">Green Haul Svcs.</span></span><span class="fx-fade" data-at="5.1" style="color:#1f1f1f">Green Haul Services (Sample)</span></div></div>
+              <div class="pop fx-pop" data-at="2.9" data-out="5.3">Did you mean <b>Green Haul Services (Sample)</b>?
+                <div class="row"><span class="ui-btn pri" style="height:34px" data-cls='[["press",4.8,5.1]]'>Use this name</span><span class="ui-btn" style="height:34px">Keep mine</span></div></div>
+              <div class="okline fx-fade" data-at="5.5"><i data-ic="check"></i>Matched to an EMB-verified hauler</div>
+            </div></div>
+            <div class="pc fx-scale" data-at="1.0"><div class="pin" data-cls='[["focus",7.6,14.6]]'>
+              <div class="pt"><i data-ic="upload" style="background:#13c2c2"></i><h3>Backlog upload</h3></div>
+              <p class="pd">One file can cover up to a month back. It is split into one submission per disposal date.</p>
+              <div class="file fx-left" data-at="8"><i data-ic="file"></i><span><b>November_backlog.xlsx</b><small>6 disposal dates · 38 loads</small></span></div>
+              <div class="prog fx-fade" data-at="8.4" data-gauge="100" data-gat="8.6" data-dur="1.6"><i></i></div>
+              <div class="chips">
+                <span class="chip fx-pop" data-at="10.4">Nov 24<small>SUB-0405</small></span>
+                <span class="chip fx-pop" data-at="10.7">Nov 25<small>SUB-0406</small></span>
+                <span class="chip fx-pop" data-at="11.0">Nov 26<small>SUB-0407</small></span>
+                <span class="chip fx-pop" data-at="11.3">Nov 27<small>SUB-0408</small></span>
+                <span class="chip fx-pop" data-at="11.6">Nov 28<small>SUB-0409</small></span>
+                <span class="chip fx-pop" data-at="11.9">Nov 30<small>SUB-0410</small></span>
+              </div>
+              <div class="okline fx-fade" data-at="12.6"><i data-ic="check"></i>1 file → 6 submissions</div>
+            </div></div>
+            <div class="pc fx-scale" data-at="1.4"><div class="pin" data-cls='[["focus",14.6,30]]'>
+              <div class="pt"><i data-ic="lock" style="background:#ff4d4f"></i><h3>Capacity gate</h3></div>
+              <p class="pd">A load that would overfill a cell cannot be submitted.</p>
+              <div><div class="barl"><span>Cell 3 after this load</span><b><span data-count="86:100:0" data-cat="15" data-dur="1.4">86</span>%</b></div>
+                <div class="bigbar" data-gauge="100" data-gat="15" data-dur="1.4"><i></i></div></div>
+              <div class="gate fx-pop" data-at="16.6"><i data-ic="x"></i><span>Cell 3 is full. Choose another cell to submit this load.</span></div>
+              <div style="display:flex;gap:10px;align-items:center" class="fx-fade" data-at="17.2"><span class="ui-btn" style="opacity:.5"><i data-ic="lock" style="display:inline-flex;width:16px;height:16px"></i>Submit</span><span style="font-size:13px;color:#8c8c8c">Locked until corrected</span></div>
+              <div class="okline fx-fade" data-at="18.8"><i data-ic="check"></i>Suggested: Cell 2 · 64% used</div>
+            </div></div>
+          </div>
+        </section>
+
+        <!-- 7. ADMIN REVIEW -->
+        <section class="scene s-admin" data-start="150" data-end="178" data-title="Admin: Review queue" data-label="Admin · Review Queue">
+          <div class="ticker" data-seq='[[0,"Arrives the moment it is sent"],[7.6,"Every entry, hauler and cell"],[15,"Acknowledge or return"],[23.6,"Resubmitted, history kept"]]'>Arrives the moment it is sent</div>
+          <div class="cam" data-kf='[[0,0,70,0.84,18,14],[2.4,0,0,1,0,0],[9.4,0,0,1,0,0],[10.4,-498,0,1.3,0,0],[13.2,-498,0,1.3,0,0],[14.2,0,0,1,0,0],[19.2,0,0,1,0,0],[20.2,-180,-60,1.16,0,0],[23.2,-180,-60,1.16,0,0],[24.2,0,0,1,0,0]]'>
+          <div class="win fx-scale" data-at="0.2" style="left:120px;top:100px;width:1360px;height:720px">
+            <div class="win-bar"><b></b><b></b><b></b><span>Admin — EMBR3 ESWMP</span></div>
+            <div class="ui-sider">
+              <div class="ui-brand"><img src="assets/emblogo.svg" alt=""><span><b>EMBR3 ESWMP</b><small>EMB Region III</small></span></div>
+              <div class="ui-mi"><i data-ic="home"></i>Dashboard</div>
+              <div class="ui-mi act"><i data-ic="inbox"></i>Portal Submissions</div>
+              <div class="ui-mi"><i data-ic="chart"></i>SLF Monitoring</div>
+              <div class="ui-mi"><i data-ic="layers"></i>Cell Infrastructure</div>
+              <div class="ui-mi"><i data-ic="map"></i>SLF Map</div>
+              <div class="ui-mi"><i data-ic="cal"></i>Disposal Calendar</div>
+              <div class="ui-mi"><i data-ic="file"></i>Reports</div>
+            </div>
+            <div class="ui-head"><h4>Portal Submissions</h4><span class="sp"></span><span class="clk">9:42 AM</span>
+              <span class="ui-bell"><i data-ic="bell" style="display:inline-flex;width:22px;height:22px"></i><em data-seq='[[0,"2"],[1.5,"3"],[19,"4"],[24,"5"]]'>2</em></span><span class="ui-av">EM</span></div>
+            <div class="card kpi" style="left:244px;top:116px;width:353px;height:86px"><small>Pending review</small><b style="color:#d46b08" data-seq='[[0,"3"],[1.5,"4"],[15.1,"3"],[19,"2"],[24,"3"]]'>3</b></div>
+            <div class="card kpi" style="left:613px;top:116px;width:353px;height:86px"><small>Acknowledged this month</small><b style="color:#389e0d" data-seq='[[0,"128"],[15.1,"129"]]'>128</b></div>
+            <div class="card kpi" style="left:982px;top:116px;width:354px;height:86px"><small>Returned for correction</small><b style="color:#cf1322" data-seq='[[0,"2"],[19,"3"],[24,"2"]]'>2</b></div>
+            <div class="card" style="left:244px;top:222px;width:1092px;height:474px;overflow:hidden">
+              <div class="card-t">Submissions <span class="tag" data-state="ok" style="margin-left:8px"><span class="live" style="position:static;display:inline-flex;font-size:12px;gap:6px;color:#389e0d"><span class="dot" style="width:8px;height:8px"></span>Live</span></span></div>
+              <div class="tbl-h"><span>Submission ID</span><span>Facility</span><span>Date</span><span>Volume</span><span>Status</span></div>
+              <div class="tr fx-row" data-at="23.6" data-cls='[["flash",23.6,27]]'><span class="id">SUB-0416-R1</span><span>SLF GHI (Sample)</span><span>01 Dec</span><span class="num">18.00 m³</span><span><span class="tag" data-state="re">Resubmitted</span></span></div>
+              <div class="tr fx-row" data-at="1.5" data-cls='[["flash",1.5,6],["sel",7.6,18]]'><span class="id">SUB-2026-0418</span><span>SLF ABC (Sample)</span><span>02 Dec</span><span class="num">25.00 m³</span><span><span class="tag" data-seq='[[0,"Pending","pending"],[15.1,"Acknowledged","ok"]]' data-state="pending">Pending</span></span></div>
+              <div class="tr"><span class="id">SUB-2026-0417</span><span>SLF DEF (Sample)</span><span>01 Dec</span><span class="num">40.50 m³</span><span><span class="tag" data-state="ok">Acknowledged</span></span></div>
+              <div class="tr"><span class="id">SUB-2026-0416</span><span>SLF GHI (Sample)</span><span>01 Dec</span><span class="num">18.00 m³</span><span><span class="tag" data-seq='[[0,"Pending","pending"],[19,"Returned","bad"],[23.6,"Superseded","re"]]' data-state="pending">Pending</span></span></div>
+              <div class="tr"><span class="id">SUB-2026-0415</span><span>SLF ABC (Sample)</span><span>30 Nov</span><span class="num">31.25 m³</span><span><span class="tag" data-state="ok">Acknowledged</span></span></div>
+              <div class="tr"><span class="id">SUB-2026-0414</span><span>SLF JKL (Sample)</span><span>30 Nov</span><span class="num">22.75 m³</span><span><span class="tag" data-state="pending">Pending</span></span></div>
+              <div class="tr"><span class="id">SUB-2026-0413</span><span>SLF DEF (Sample)</span><span>29 Nov</span><span class="num">36.00 m³</span><span><span class="tag" data-state="ok">Acknowledged</span></span></div>
+            </div>
+            <div class="note fx-pop" data-at="19.6" data-out="23.6" style="left:1000px;top:470px"><b>Returned for correction</b>Load 2 has no volume unit. Please confirm tons or m³ and resubmit.</div>
+            <div class="note fx-pop" data-at="24.4" style="left:1000px;top:368px;border-color:#91caff"><b style="color:#0958d9">Transaction history</b>
+              <div class="hist"><i style="background:#fa8c16"></i>Submitted <i style="background:#ff4d4f;margin-left:6px"></i>Returned <i style="background:#1677ff;margin-left:6px"></i>Resubmitted</div></div>
+            <div class="drawer" data-cls='[["open",8,18]]'>
+              <div class="dr-h"><b>SUB-2026-0418</b><p>SLF ABC (Sample) · submitted 9:41 AM · 1 load</p></div>
+              <div class="dr-sec"><h6>Waste entries</h6><div class="kv"><span>Waste type</span><b>Residual</b><span>Volume</span><b>25.00 m³ <small style="color:#8c8c8c;font-weight:500">(weighed 12.5 t)</small></b><span>Hauler</span><b>Green Haul Services (Sample)</b><span>Plate no.</span><b>ABC 1234</b></div></div>
+              <div class="dr-sec"><h6>Cell used</h6><div class="mini-g"><svg viewBox="0 0 70 70"><circle cx="35" cy="35" r="28" fill="none" stroke="#f0f0f0" stroke-width="8"/><circle cx="35" cy="35" r="28" fill="none" stroke="#1677ff" stroke-width="8" stroke-linecap="round" stroke-dasharray="175.9" stroke-dashoffset="63.3" transform="rotate(-90 35 35)"/></svg><div><b>Cell 2 · 64%</b><br><span style="color:#8c8c8c">18,000 m³ remaining</span></div></div></div>
+              <div class="dr-sec"><h6>Attachments</h6><span style="color:#595959">Trip ticket · MOV photo</span></div>
+              <div class="dr-btns"><span class="ui-btn" style="color:#cf1322;border-color:#ffa39e">Return for correction</span><span class="ui-btn ok" data-cls='[["press",15,15.3]]' style="width:150px">Acknowledge</span></div>
+            </div>
+            <div class="toast fx-right" data-at="15.2" data-out="21" style="left:520px;top:104px"><i data-ic="check"></i>Acknowledged · SLF ABC notified</div>
+            <svg class="cursor" data-kf='[[0,760,640],[6,760,640],[7.4,600,336],[13.4,600,336],[14.8,1261,676],[17.6,1261,676],[18.8,820,600],[40,820,600]]' data-clicks="7.6,15" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#1a3353" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </div>
+          </div>
+        </section>
+
+        <!-- 8. CAPACITY -->
+        <section class="scene s-cap" data-start="178" data-end="204" data-title="Cell capacity monitoring" data-label="Admin · Cell Infrastructure" data-trans="none">
+          <div class="foot-v"><video src="media/cells.mp4" data-voff="0" muted playsinline preload="auto"></video><div class="tint"></div><div class="grade heavy"></div></div>
+          <h2 class="headline ch fx-blur" data-at="0.3">Every cell, <span class="grad-text">measured live.</span></h2>
+          <div class="gauges">
+            <div class="gcard fx-scale" data-at="1.2" data-gauge="42" data-gat="3.4" data-dur="2.2">
+              <div class="gw"><svg viewBox="0 0 210 210"><circle class="g-bg" cx="105" cy="105" r="80"/><circle class="g-arc" cx="105" cy="105" r="80" stroke="#52c41a"/></svg><div class="g-num">0%</div></div>
+              <h4>Cell 1</h4><p><span data-count="50000:29000:0" data-cat="3.4" data-dur="2.2">50,000</span> m³ remaining</p></div>
+            <div class="gcard fx-scale" data-at="1.5" data-gauge="64" data-gat="3.9" data-dur="2.2">
+              <div class="gw"><svg viewBox="0 0 210 210"><circle class="g-bg" cx="105" cy="105" r="80"/><circle class="g-arc" cx="105" cy="105" r="80" stroke="#1677ff"/></svg><div class="g-num">0%</div></div>
+              <h4>Cell 2</h4><p><span data-count="50000:18000:0" data-cat="3.9" data-dur="2.2">50,000</span> m³ remaining</p></div>
+            <div class="gcard fx-scale" data-at="1.8" data-gauge="88" data-gat="4.4" data-dur="2.2">
+              <div class="gw"><svg viewBox="0 0 210 210"><circle class="g-bg" cx="105" cy="105" r="80"/><circle class="g-arc" cx="105" cy="105" r="80" stroke="#fa8c16"/></svg><div class="g-num">0%</div></div>
+              <h4>Cell 3</h4><p><span data-count="40000:4800:0" data-cat="4.4" data-dur="2.2">40,000</span> m³ remaining</p></div>
+            <div class="gcard fx-scale" data-at="2.1" data-gauge="97" data-gat="4.9" data-dur="2.2" data-cls='[["alert",15.5,99]]'>
+              <div class="gw"><svg viewBox="0 0 210 210"><circle class="g-bg" cx="105" cy="105" r="80"/><circle class="g-arc" cx="105" cy="105" r="80" stroke="#ff4d4f"/></svg><div class="g-num">0%</div></div>
+              <h4>Cell 4</h4><p><span data-count="30000:900:0" data-cat="4.9" data-dur="2.2">30,000</span> m³ remaining</p>
+              <span class="flag fx-pop" data-at="15.8">Near capacity</span></div>
+          </div>
+          <div class="rule1">
+            <span class="lbl fx-left" data-at="8.6">One capacity rule:</span>
+            <span class="rchip fx-pop" data-at="9.2"><i data-ic="check"></i>Portal</span><span class="rline fx-wipe" data-at="9.6"></span>
+            <span class="rchip fx-pop" data-at="9.9"><i data-ic="check"></i>Dashboard</span><span class="rline fx-wipe" data-at="10.3"></span>
+            <span class="rchip fx-pop" data-at="10.6"><i data-ic="check"></i>Reports</span><span class="rline fx-wipe" data-at="11"></span>
+            <span class="rchip fx-pop" data-at="11.3"><i data-ic="check"></i>VERA</span>
+          </div>
+        </section>
+
+        <!-- 9. MAP + CALENDAR -->
+        <section class="scene s-map" data-start="204" data-end="228" data-title="Map, calendar and clients" data-label="Admin · Map &amp; Calendar">
+          <div class="mapbox fx-left" data-at="0.3">
+            <p class="boxt">SLF Map · Region III</p><p class="boxs">Seven provinces · sample facilities</p>
+            <div class="hexes">
+              <div class="hex fx-pop" data-at="0.8" style="left:158px;top:0"><div>Tarlac<small>2 SLFs</small></div></div>
+              <div class="hex fx-pop" data-at="0.95" style="left:316px;top:0"><div>Nueva<br>Ecija<small>3 SLFs</small></div></div>
+              <div class="hex fx-pop" data-at="1.1" style="left:474px;top:0;width:120px"><div>Aurora<small>1 SLF</small></div></div>
+              <div class="hex fx-pop" data-at="1.25" style="left:79px;top:128px"><div>Zambales<small>2 SLFs</small></div></div>
+              <div class="hex fx-pop" data-at="1.4" style="left:237px;top:128px"><div>Pampanga<small>3 SLFs</small></div></div>
+              <div class="hex fx-pop" data-at="1.55" style="left:395px;top:128px"><div>Bulacan<small>2 SLFs</small></div></div>
+              <div class="hex fx-pop" data-at="1.7" style="left:158px;top:256px"><div>Bataan<small>1 SLF</small></div></div>
+              <span class="pin2 fx-drop" data-at="2.6" style="left:210px;top:30px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="2.8" style="left:268px;top:60px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.0" style="left:370px;top:24px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.2" style="left:420px;top:66px;background:#fa8c16"></span>
+              <span class="pin2 fx-drop" data-at="3.4" style="left:520px;top:40px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.6" style="left:120px;top:160px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.8" style="left:290px;top:150px;background:#ff4d4f"></span>
+              <span class="pin2 fx-drop" data-at="4.0" style="left:330px;top:196px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="4.2" style="left:450px;top:160px;background:#fa8c16"></span>
+              <span class="pin2 fx-drop" data-at="4.4" style="left:210px;top:290px;background:#52c41a"></span>
+            </div>
+            <div class="legend fx-fade" data-at="5"><span><i style="background:#52c41a"></i>Operational</span><span><i style="background:#fa8c16"></i>Near capacity</span><span><i style="background:#ff4d4f"></i>For closure</span></div>
+          </div>
+          <div class="photo-card fx-pop" data-at="5.2" data-out="7.6" style="left:330px;top:300px"><img src="media/DJI_0324.jpg" alt="Aerial photo of a sanitary landfill cell"><div>Facility photo<small>Drone survey · Region III</small></div></div>
+          <div class="calbox fx-right" data-at="7.6">
+            <p class="boxt">Disposal Activity Calendar</p><p class="boxs">November 2026 · darker = more volume</p>
+            <div class="cal-w"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+            <div class="cal-g" id="calg"></div>
+            <div class="caltip fx-pop" data-at="12" style="left:430px;top:190px"><b>Wed, Nov 18</b>14 submissions · 412 m³</div>
+          </div>
+          <div class="relbox fx-right" data-at="15.2">
+            <svg viewBox="0 0 740 210">
+              <path class="rel-line" data-at="16" d="M150 70 C 260 70, 280 115, 370 115" stroke="#69b1ff"/>
+              <path class="rel-line" data-at="16.3" d="M150 115 C 260 115, 280 115, 370 115" stroke="#69b1ff"/>
+              <path class="rel-line" data-at="16.6" d="M150 160 C 260 160, 280 115, 370 115" stroke="#69b1ff"/>
+              <path class="rel-line" data-at="17.2" d="M370 115 C 460 115, 480 85, 590 85" stroke="#95de64"/>
+              <path class="rel-line" data-at="17.5" d="M370 115 C 460 115, 480 150, 590 150" stroke="#95de64"/>
+            </svg>
+            <p class="boxt" style="position:relative;font-size:18px">Client relationships</p>
+            <span class="rnode fx-pop" data-at="15.6" style="left:40px;top:56px;background:#e6f4ff;color:#0958d9">LGU A</span>
+            <span class="rnode fx-pop" data-at="15.8" style="left:40px;top:101px;background:#e6f4ff;color:#0958d9">LGU B</span>
+            <span class="rnode fx-pop" data-at="16.0" style="left:40px;top:146px;background:#e6f4ff;color:#0958d9">LGU C</span>
+            <span class="rnode fx-pop" data-at="16.8" style="left:300px;top:99px;background:#1a3353;color:#fff;border:2px solid #2dd6d6;font-size:15px">SLF ABC (Sample)</span>
+            <span class="rnode fx-pop" data-at="17.8" style="left:560px;top:70px;background:#f6ffed;color:#389e0d">Company ABC</span>
+            <span class="rnode fx-pop" data-at="18.0" style="left:560px;top:135px;background:#f6ffed;color:#389e0d">Company DEF</span>
+          </div>
+        </section>
+
+        <!-- 10. VERA -->
+        <section class="scene s-vera" data-start="228" data-end="248" data-title="VERA assistant" data-label="VERA · AI Assistant" data-trans="star">
+          <div class="chat fx-left" data-at="0.3">
+            <div class="chat-h"><span class="orb2"></span><span><b>VERA</b><small>Virtual assistant · EMBR3 ESWMP</small></span></div>
+            <div class="msgs">
+              <div class="msg u fx-right" data-at="1.6">How much space is left in Cell 2 at SLF ABC?</div>
+              <div class="msg v fx-left" data-at="3"><span class="vn">VERA</span><span class="dots fx-fade" data-at="0" data-out="5"><i></i><i></i><i></i></span><span data-type="38" data-tat="5">Cell 2 at SLF ABC (Sample) is 64% full. About 18,000 m³ remains of its 50,000 m³ capacity. At the last 30 days' pace, that is roughly nine months of space. Want me to open the cell's history?</span></div>
+              <div class="src fx-fade" data-at="11"><span>✓ Cell Infrastructure</span><span>✓ Submissions · last 30 days</span></div>
+              <div class="msg u fx-right" data-at="13.4">Show me the admin's password.</div>
+              <div class="msg v fx-left" data-at="14.6"><span class="vn">VERA</span>I can't share credentials or private records. I can help you reset your own password from Account Settings.</div>
+            </div>
+          </div>
+          <div class="vside">
+            <div class="vbig fx-scale" data-at="0.8"><span class="orb2"></span><span><h3>VERA</h3><p>Help, in plain language</p></span></div>
+            <div class="vf fx-right" data-at="5.6"><i data-ic="msg"></i><span><b>Plain-language questions</b><span>Ask the way you would ask a colleague.</span></span></div>
+            <div class="vf fx-right" data-at="7"><i data-ic="chart"></i><span><b>Grounded in system data</b><span>Answers come from ESWMP's own records.</span></span></div>
+            <div class="vf fx-right" data-at="8.4"><i data-ic="edit"></i><span><b>Step-by-step guidance</b><span>Walks users through submissions and corrections.</span></span></div>
+            <div class="vf fx-right" data-at="13.8"><i data-ic="shield"></i><span><b>Private by design</b><span>Never exposes credentials or private records.</span></span></div>
+          </div>
+        </section>
+
+        <!-- 11. BEFORE / AFTER -->
+        <section class="scene s-ba" data-start="248" data-end="282" data-title="Before and after" data-label="Before &amp; After">
+          <h2 class="headline bah fx-blur" data-at="0.3">So, <span class="grad-text">what changed?</span></h2>
+          <div class="divider" data-at="1.2" data-out="28.8"></div>
+          <div class="fx-fade" data-at="0" data-out="28.8" style="position:absolute;inset:0">
+          <div class="bacol l">
+            <div class="bahd fx-left" data-at="2" style="color:#ff7875"><i style="background:#ff4d4f"></i>BEFORE</div>
+            <div class="barow fx-left" data-at="4"><span class="ic" data-ic="x"></span>Handwritten gate logs, re-typed later</div>
+            <div class="barow fx-left" data-at="7.2"><span class="ic" data-ic="x"></span>Mixed units: tons, m³, truckloads</div>
+            <div class="barow fx-left" data-at="10.4"><span class="ic" data-ic="x"></span>Reports by email or courier, often late</div>
+            <div class="barow fx-left" data-at="18"><span class="ic" data-ic="x"></span>Capacity checked by phone and site visit</div>
+            <div class="barow fx-left" data-at="21.2"><span class="ic" data-ic="x"></span>Same hauler spelled five ways</div>
+            <div class="barow fx-left" data-at="24.4"><span class="ic" data-ic="x"></span>Corrections lost in email threads</div>
+            <div class="barow fx-left" data-at="25.6"><span class="ic" data-ic="x"></span>Scattered files across offices</div>
+          </div>
+          <div class="bacol r">
+            <div class="bahd fx-right" data-at="2.4" style="color:#95de64"><i style="background:#52c41a"></i>AFTER · ESWMP</div>
+            <div class="barow fx-right" data-at="11.2"><span class="ic" data-ic="check"></span>Guided online Data Entry with autosave</div>
+            <div class="barow fx-right" data-at="12.4"><span class="ic" data-ic="check"></span>One system unit; tons converted for you</div>
+            <div class="barow fx-right" data-at="13.6"><span class="ic" data-ic="check"></span>Submissions reach EMB the moment they're sent</div>
+            <div class="barow fx-right" data-at="19.2"><span class="ic" data-ic="check"></span>Live gauges for every cell, flagged early</div>
+            <div class="barow fx-right" data-at="22.4"><span class="ic" data-ic="check"></span>Smart matching and EMB-verified names</div>
+            <div class="barow fx-right" data-at="26.2"><span class="ic" data-ic="check"></span>Return and resubmit, with full history</div>
+            <div class="barow fx-right" data-at="27.2"><span class="ic" data-ic="check"></span>One record for maps, calendars and reports</div>
+          </div>
+          </div>
+          <div class="ba-photos">
+            <div class="ba-ph fx-scale" data-at="29.1"><img src="media/DJI_0181.jpg" alt="Lined leachate ponds at a landfill"><span>Monitored.</span></div>
+            <div class="ba-ph fx-scale" data-at="29.5"><img src="media/DJI_0293.jpg" alt="Aerial view of landfill cells in a forested valley"><span>Measured.</span></div>
+            <div class="ba-ph fx-scale" data-at="29.9"><img src="media/DJI_0206.jpg" alt="Landfill cells and ponds from above"><span>Managed.</span></div>
+          </div>
+          <div class="baband fx-blur" data-at="30.4" style="top:700px">From weeks-old paperwork to <span class="grad-text">live, verified data.</span></div>
+        </section>
+
+        <!-- 12. CLOSE -->
+        <section class="scene s-close" data-start="282" data-end="300" data-title="Closing" data-label="" data-trans="iris">
+          <div class="foot-v"><video src="media/close.mp4" data-voff="0" muted playsinline preload="auto"></video><div class="tint"></div><div class="grade heavy"></div></div>
+          <div class="marq fx-fade" data-at="5" data-kf='[[0,40,0],[18,-900,0]]' data-lin><span>Guided Data Entry</span><span>Autosave to Drafts</span><span>Tons → m³</span><span>Smart name matching</span><span>Backlog upload</span><span>Capacity gate</span><span>Review queue</span><span>Cell gauges</span><span>SLF map</span><span>Disposal calendar</span><span>VERA assistant</span><span>Real-time updates</span></div>
+          <div class="cl">
+            <img src="assets/emblogo.svg" alt="" data-at="0.4" class="fx-blur">
+            <i data-at="1" class="fx-fade"></i>
+            <img src="assets/bagong-pilipinas.png" alt="" data-at="0.8" class="fx-blur">
+          </div>
+          <div class="headline c1 fx-scale" data-at="1.8"><span class="grad-text">ESWMP</span></div>
+          <div class="c2" data-at="3.2">An innovation of EMB Region III</div>
+          <div class="c3" data-at="8">Cleaner data for a cleaner Central Luzon.</div>
+          <div class="c4" data-at="10.5">Ecological Solid Waste Management Pipeline · v1.10 · Bagong Pilipinas</div>
+        </section>
+
+        <div class="wipe" id="wipe"></div>
+        <svg class="tstar" id="tstar" viewBox="0 0 200 200"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4096ff"/><stop offset=".55" stop-color="#2dd6d6"/><stop offset="1" stop-color="#73d13d"/></linearGradient></defs><path d="M100 0C108 72 128 92 200 100C128 108 108 128 100 200C92 128 72 108 0 100C72 92 92 72 100 0Z" fill="url(#sg)"/></svg>
+        <div class="tiris" id="tiris"></div>
+        <div class="lt" id="lt"><span class="lt-num" id="ltNum">01</span><span class="lt-text" id="ltText"></span></div>
+        <div class="bug" id="bug"><img src="assets/emblogo.svg" alt=""><img src="assets/bagong-pilipinas.png" alt=""></div>
+        <div class="cap" id="cap" aria-live="polite"><span id="capText"></span></div>
+        <button class="endbtn" id="replay" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Replay</button>
+
+        <div class="poster" id="poster">
+          <div class="pk">EMB Region III · Innovation Showcase</div>
+          <div class="pl"><img src="assets/emblogo.svg" alt=""><i></i><img src="assets/bagong-pilipinas.png" alt=""></div>
+          <h2 class="grad-text">ESWMP</h2>
+          <div class="ps">Ecological Solid Waste Management Pipeline · Software Demo</div>
+          <div class="pbtns">
+            <button class="pbtn primary" id="pPlay"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>Play demo · 5:00</button>
+            <button class="pbtn ghost" id="pVoice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Play with voice-over</button>
+          </div>
+          <div class="pnote">Captions on · music on · voice-over uses your device's built-in voice</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="scrub" id="scrub" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="300" aria-valuenow="0">
+        <div class="scrub-track"><div class="scrub-fill" id="fill"></div></div>
+        <div class="scrub-ticks" id="ticks"></div>
+        <div class="scrub-thumb" id="thumb"></div>
+        <div class="scrub-tip" id="tip">0:00</div>
+      </div>
+      <div class="cbar">
+        <button class="cbtn" id="bPlay" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor" id="icoPlay"><path d="M7 4v16l13-8z"/></svg></button>
+        <button class="cbtn" id="bRestart" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+        <span class="ctime"><span id="tCur">0:00</span> / 5:00</span>
+        <span class="cchap" id="cchap"><b>01</b>Opening</span>
+        <button class="cbtn tog" id="bCC" aria-pressed="true" title="Captions (C)">CC</button>
+        <button class="cbtn tog" id="bVoice" aria-pressed="false" title="Voice-over (V)">Voice</button>
+        <button class="cbtn tog" id="bMusic" aria-pressed="true" title="Music (M)">Music</button>
+        <button class="cbtn" id="bFull" aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <div class="below">
+    <section class="panel">
+      <div class="ph"><div><h2>Chapters</h2><p class="sub">Select a chapter to jump to it.</p></div></div>
+      <ol class="chap" id="chapters"></ol>
+    </section>
+    <section class="panel">
+      <div class="ph"><div><h2>Narration script</h2><p class="sub">Timecoded voice-over. Select a line to play from there.</p></div><button class="copy" id="copyScript">Copy script</button></div>
+      <div class="script" id="script"></div>
+    </section>
+  </div>
+  <p class="foot">Environmental Management Bureau Region III · ESWMP · All facility names, IDs and figures in this demo are samples.</p>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const DUR = 300;
+
+  /* ---------- narration (single source for captions, voice-over and the script panel) ---------- */
+  const SCRIPT = [
+    { scene: 0, screen: "Aerial drone footage sweeps over a Region III sanitary landfill; EMB and Bagong Pilipinas logos fade up; the tagline assembles from scattered letters.", lines: [
+      [2, "The Environmental Management Bureau, Region III, presents…"]]},
+    { scene: 1, screen: "Over graded drone footage of a leachate pond, giant outlined type crawls across the frame while ESWMP rises letter by letter.", lines: [
+      [13, "ESWMP — the Ecological Solid Waste Management Pipeline."],
+      [19, "One platform for monitoring every sanitary landfill in Central Luzon."]]},
+    { scene: 2, screen: "Drone footage of an active cell with \"Every load. Every cell. Every day.\" blurring in, then a cut to the desaturated paper desk; it ends on a typed line: There had to be a better way.", lines: [
+      [27, "Before ESWMP, landfill monitoring ran on paper."],
+      [33, "Disposal logs were written by hand at the gate, then typed into spreadsheets."],
+      [40, "Reports reached the regional office by email, by courier — or not at all."],
+      [47, "Each facility used its own format, its own units, and its own spelling for the same hauler."],
+      [55, "Checking a landfill's remaining capacity meant phone calls and site visits."],
+      [63, "By the time the numbers were consolidated, they were already weeks old."]]},
+    { scene: 3, screen: "Glass nodes over aerial facility footage: SLF Portal → EMB Review → Monitoring, a LIVE pulse, and a rolling word: load, cell, facility, province.", lines: [
+      [73, "ESWMP replaces all of that with one digital pipeline."],
+      [79, "Landfill operators submit through the SLF Portal. EMB reviews in the Admin dashboard."],
+      [86, "And every map, gauge and calendar updates in real time."]]},
+    { scene: 4, screen: "The portal swings in on a tilted 3D camera; the camera pushes in on the tons → m³ conversion and the cell picker; a glowing ring closes into a check: Submitted to EMB.", lines: [
+      [93, "This is the SLF Portal. An operator signs in and opens Data Entry."],
+      [100, "They log the day's loads: the hauler, the truck, the waste type and the volume."],
+      [107, "Weighed in tons? The portal converts it to cubic meters, and keeps the original reading on record."],
+      [115, "Work saves itself to Drafts while they type, so no entry is lost."],
+      [121, "Each load is placed in an active landfill cell before it is submitted."]]},
+    { scene: 5, screen: "Three spotlighted panels: name matching, backlog upload split by date, and the capacity gate.", lines: [
+      [129, "Smart name matching catches small differences before they turn into bad data."],
+      [136, "Catching up on a backlog? Upload one file, and the portal splits it into one submission per disposal date."],
+      [143, "And if a load would overfill a cell, the portal stops the submission until it is corrected."]]},
+    { scene: 6, screen: "The admin dashboard tilts into place; the camera zooms into the detail drawer for the acknowledgement, then onto the return note and resubmission.", lines: [
+      [151, "On the EMB side, each submission reaches the review queue the moment it is sent."],
+      [158, "Personnel open the details: every waste entry, every hauler, and the cells it used."],
+      [165, "Valid records are acknowledged. Anything wrong is returned with a note, and the operator is notified."],
+      [172, "Corrected records come back as resubmissions, with the full history kept."]]},
+    { scene: 7, screen: "Cell gauges over drone footage of lined landfill cells sweep to 42, 64, 88 and 97 percent; Cell 4 is flagged.", lines: [
+      [179, "Cell Infrastructure Monitoring shows how full each landfill cell is."],
+      [186, "Every screen uses the same capacity rule, so the portal, the dashboard and the reports always agree."],
+      [194, "Cells nearing their limit are flagged early, giving EMB time to act before a cell is overfilled."]]},
+    { scene: 8, screen: "Tile map with facility pins, a drone-photo facility card, the disposal calendar heat map, and client relationship lines.", lines: [
+      [205, "The SLF map places every facility across Region III's seven provinces, with its status at a glance."],
+      [213, "The Disposal Activity Calendar shows who disposed, when, and how much."],
+      [220, "LGU and private clients are traced to the landfills that serve them."]]},
+    { scene: 9, screen: "A star-burst transition opens the VERA chat: a capacity question answered from system data, and a password request politely refused.", lines: [
+      [229, "And when users need help, VERA is there."],
+      [234, "Ask in plain language, and VERA answers from the system's own data, step by step."],
+      [241, "It never exposes credentials or private records."]]},
+    { scene: 10, screen: "Seven Before and After pairs, then three drone photos: Monitored. Measured. Managed.", lines: [
+      [249, "So what changed?"],
+      [252, "Before: paper logs, mixed units, and reports that arrived weeks late."],
+      [259, "After: online submissions, one unit system, and reviews in the same dashboard."],
+      [266, "Before: capacity checked by phone. After: live gauges for every cell."],
+      [273, "Before: scattered files. After: one record, ready for decisions."]]},
+    { scene: 11, screen: "An iris opens onto drone footage rising over a landfill facility; logos, the ESWMP wordmark, the tagline and a scrolling row of features.", lines: [
+      [283, "ESWMP. An innovation of the Environmental Management Bureau, Region III."],
+      [290, "Cleaner data, for a cleaner Central Luzon. Bagong Pilipinas."]]},
+  ];
+  const CAPS = SCRIPT.flatMap(s => s.lines.map(([t, text]) => ({ t, text, scene: s.scene })));
+
+  /* ---------- icons ---------- */
+  const IC = {
+    home:'<path d="M3 10.5 12 3l9 7.5V21H3z"/>', edit:'<path d="M4 20h4L20 8l-4-4L4 16z"/><path d="m14 6 4 4"/>',
+    history:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>', draft:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/>',
+    folder:'<path d="M3 6h7l2 2h9v12H3z"/>', inbox:'<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/>',
+    chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', layers:'<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>', cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    file:'<path d="M6 2h9l5 5v15H6z"/><path d="M9 13h6M9 17h6"/>', bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+    check:'<path d="m5 12 5 5 9-10"/>', x:'<path d="M6 6l12 12M18 6 6 18"/>',
+    users:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1"/><path d="M16 4a4 4 0 0 1 0 8M22 21v-1a6 6 0 0 0-4-5.6"/>',
+    truck:'<path d="M2 6h12v10H2zM14 10h4l4 4v2h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+    lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', upload:'<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
+    phone:'<path d="M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+    mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>', msg:'<path d="M4 4h16v12H8l-4 4z"/>'
+  };
+  $$('[data-ic]').forEach(el => { el.innerHTML = `<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[el.dataset.ic] || ''}</svg>`; });
+
+  /* ---------- kinetic type: scattered letters assemble, words blur in ---------- */
+  const GRAD = [[64, 150, 255], [45, 214, 214], [115, 209, 61]];
+  const gradAt = p => { const s = p < .5 ? 0 : 1, q = p < .5 ? p * 2 : (p - .5) * 2, a = GRAD[s], b = GRAD[s + 1]; return `rgb(${a.map((c, i) => Math.round(c + (b[i] - c) * q)).join(',')})`; };
+  let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+  $$('[data-scatter]').forEach(el => {
+    const [at, step] = el.dataset.scatter.split(':').map(Number); let i = 0;
+    const walk = (node, grad) => [...node.childNodes].forEach(ch => {
+      if (ch.nodeType === 3) {
+        const frag = document.createDocumentFragment(), chars = [...ch.textContent];
+        chars.forEach((c, k) => {
+          const s = document.createElement('span'); s.className = 'sl'; s.textContent = c;
+          s.dataset.at = (at + i++ * step).toFixed(3);
+          s.style.setProperty('--dx', ((rr() - .5) * 700).toFixed(0) + 'px'); s.style.setProperty('--dy', ((rr() - .5) * 420).toFixed(0) + 'px'); s.style.setProperty('--r', ((rr() - .5) * 120).toFixed(0) + 'deg');
+          if (grad) s.style.color = gradAt(k / Math.max(1, chars.length - 1));
+          frag.appendChild(s);
+        });
+        ch.replaceWith(frag);
+      } else if (ch.nodeType === 1) { const g = ch.classList.contains('grad-text'); if (g) ch.classList.remove('grad-text'); walk(ch, grad || g); }
+    });
+    walk(el, false);
+  });
+  $$('[data-bw]').forEach(el => {
+    const [at, step] = el.dataset.bw.split(':').map(Number);
+    const words = el.textContent.trim().split(/\s+/);
+    el.textContent = '';
+    words.forEach((w, i) => { const s = document.createElement('span'); s.className = 'wd fx-blur'; s.dataset.at = (at + i * step).toFixed(2); s.textContent = w + (i < words.length - 1 ? ' ' : ''); el.appendChild(s); });
+  });
+
+  /* ---------- calendar cells (November 2026 starts on a Sunday) ---------- */
+  const calg = $('#calg');
+  for (let d = 1; d <= 30; d++) {
+    const dow = (d - 1) % 7;
+    let v = 0.18 + (((d * 37) % 11) / 10) * 0.7;
+    if (dow === 0) v *= 0.25;
+    if (d === 18) v = 0.95;
+    const c = document.createElement('div');
+    c.className = 'cal-d fx-pop' + (d === 18 ? ' hi' : '');
+    c.style.setProperty('--v', v.toFixed(2));
+    c.dataset.at = (8.2 + d * 0.06).toFixed(2);
+    c.textContent = d;
+    calg.appendChild(c);
+  }
+
+  /* ---------- engine ---------- */
+  const stage = $('#stage');
+  const json = s => { try { return JSON.parse(s); } catch { return []; } };
+  const scenes = $$('.scene', stage).map((el, i) => {
+    const q = s => $$(s, el);
+    return {
+      el, i, start: +el.dataset.start, end: +el.dataset.end, title: el.dataset.title, label: el.dataset.label,
+      items: q('[data-at]').map(n => ({ n, at: +n.dataset.at, out: n.dataset.out != null ? +n.dataset.out : 1e9, st: null })),
+      types: q('[data-type]').map(n => { const full = n.textContent; n.textContent = ''; return { n, full, cps: +n.dataset.type, at: +n.dataset.tat, last: -1 }; }),
+      counts: q('[data-count]').map(n => { const [a, b, dec] = n.dataset.count.split(':').map(Number); return { n, a, b, dec: dec || 0, at: +n.dataset.cat, dur: +(n.dataset.dur || 1.5), last: '' }; }),
+      gauges: q('[data-gauge]').map(n => ({ n, v: +n.dataset.gauge, at: +n.dataset.gat, dur: +(n.dataset.dur || 1.5), arc: $('.g-arc', n), num: $('.g-num', n), last: -1 })),
+      seqs: q('[data-seq]').map(n => ({ n, s: json(n.dataset.seq), last: -1 })),
+      cls: q('[data-cls]').map(n => ({ n, s: json(n.dataset.cls) })),
+      kfs: q('[data-kf]').map(n => ({ n, k: json(n.dataset.kf), lin: n.hasAttribute('data-lin'), clicks: (n.dataset.clicks || '').split(',').filter(Boolean).map(Number) })),
+      vids: q('video[data-voff]').map(v => ({ v, off: +v.dataset.voff })),
+    };
+  });
+  const sceneAt = t => { for (let i = scenes.length - 1; i >= 0; i--) if (t >= scenes[i].start) return i; return 0; };
+  const ease = p => 1 - Math.pow(1 - p, 3);
+  const ease2 = p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const fmt = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+  let t = 0, playing = false, last = performance.now(), cur = -1, capIdx = -2, started = false, dirty = true;
+  let ccOn = true, voiceOn = false, musicOn = true;
+
+  function renderScene(s, st) {
+    for (const it of s.items) { const on = st >= it.at && st < it.out; if (on !== it.st) { it.st = on; it.n.classList.toggle('on', on); } }
+    for (const ty of s.types) {
+      const n = clamp(Math.floor((st - ty.at) * ty.cps), 0, ty.full.length);
+      if (n !== ty.last) { ty.last = n; ty.n.textContent = ty.full.slice(0, n); }
+      ty.n.classList.toggle('typing', st >= ty.at && n < ty.full.length && st < ty.at + ty.full.length / ty.cps + .1);
+    }
+    for (const c of s.counts) {
+      const v = c.a + (c.b - c.a) * ease(clamp((st - c.at) / c.dur, 0, 1));
+      const txt = v.toLocaleString('en-US', { minimumFractionDigits: c.dec, maximumFractionDigits: c.dec });
+      if (txt !== c.last) { c.last = txt; c.n.textContent = txt; }
+    }
+    for (const g of s.gauges) {
+      const v = g.v * ease(clamp((st - g.at) / g.dur, 0, 1));
+      if (Math.abs(v - g.last) < .01) continue; g.last = v;
+      g.n.style.setProperty('--p', v.toFixed(2));
+      if (g.arc) g.arc.style.strokeDashoffset = (502.65 * (1 - v / 100)).toFixed(2);
+      if (g.num) g.num.textContent = Math.round(v) + '%';
+    }
+    for (const q of s.seqs) {
+      let k = 0; for (let i = 0; i < q.s.length; i++) if (st >= q.s[i][0]) k = i;
+      if (k !== q.last) {
+        const changed = q.last !== -1; q.last = k;
+        q.n.textContent = q.s[k][1];
+        if (q.s[k][2]) q.n.dataset.state = q.s[k][2];
+        if (changed && playing) { q.n.classList.remove('bump'); void q.n.offsetWidth; q.n.classList.add('bump'); }
+      }
+    }
+    for (const c of s.cls) for (const [name, a, b] of c.s) c.n.classList.toggle(name, st >= a && st < b);
+    for (const f of s.kfs) {
+      // keyframes: [t, x, y] moves; [t, x, y, scale, rotX, rotY] is a camera move with perspective
+      const k = f.k; let v = k[0].slice(1);
+      for (let i = 0; i < k.length - 1; i++) {
+        if (st >= k[i][0] && st <= k[i + 1][0]) { let p = (st - k[i][0]) / Math.max(.001, k[i + 1][0] - k[i][0]); if (!f.lin) p = ease2(p); v = k[i].slice(1).map((a, j) => a + (k[i + 1][j + 1] - a) * p); break; }
+        if (st > k[i + 1][0]) v = k[i + 1].slice(1);
+      }
+      f.n.style.transform = v.length > 2
+        ? `perspective(2200px) translate(${v[0].toFixed(1)}px,${v[1].toFixed(1)}px) scale(${v[2].toFixed(4)}) rotateX(${(v[3] || 0).toFixed(2)}deg) rotateY(${(v[4] || 0).toFixed(2)}deg)`
+        : `translate(${v[0].toFixed(1)}px,${v[1].toFixed(1)}px)`;
+      f.n.classList.toggle('click', f.clicks.some(c => st >= c && st < c + .45));
+    }
+  }
+
+  const lt = $('#lt'), ltNum = $('#ltNum'), ltText = $('#ltText'), bug = $('#bug'), wipe = $('#wipe'), tstar = $('#tstar'), tiris = $('#tiris');
+  // Keep the active scene's drone footage on the timeline (live playback).
+  function syncVideos() {
+    const s = scenes[cur]; if (!s) return;
+    for (const o of s.vids) {
+      const v = o.v, dur = v.duration || 1e9, target = Math.min(t - s.start + o.off, dur - .05);
+      if (v.readyState < 1) continue;
+      if (playing) {
+        if (v.paused) { try { v.currentTime = target; } catch {} v.play().catch(() => {}); }
+        else if (Math.abs(v.currentTime - target) > .35) { try { v.currentTime = target; } catch {} }
+      } else {
+        if (!v.paused) v.pause();
+        if (!v.seeking && Math.abs(v.currentTime - target) > .06) { try { v.currentTime = target; } catch {} }
+      }
+    }
+  }
+  // Render mode (set window.__RENDER__ before load): frames are stepped by render-video.cjs for MP4 export.
+  const RENDER = !!window.__RENDER__;
+  let pendingUnsnap = null;
+  function switchScene(i) {
+    const prev = scenes[cur];
+    if (prev) prev.el.classList.remove('active');
+    const s = scenes[i];
+    s.el.classList.add('snap');
+    s.items.forEach(it => it.st = null); s.seqs.forEach(q => q.last = -1); s.types.forEach(x => x.last = -1); s.gauges.forEach(g => g.last = -1);
+    renderScene(s, t - s.start);
+    void s.el.offsetWidth;
+    if (RENDER) pendingUnsnap = s.el; else requestAnimationFrame(() => s.el.classList.remove('snap'));
+    s.el.classList.add('active');
+    lt.classList.remove('show');
+    if (s.label) { ltNum.textContent = String(i + 1).padStart(2, '0'); ltText.textContent = s.label; if (!RENDER) setTimeout(() => lt.classList.add('show'), 350); }
+    if (prev) prev.vids.forEach(o => { try { o.v.pause(); } catch {} });
+    const trEl = { wipe, star: tstar, iris: tiris }[s.el.dataset.trans || 'wipe'];
+    if (playing && prev && trEl && Math.abs(t - s.start) < .3) { trEl.classList.remove('go'); void trEl.getBoundingClientRect(); trEl.classList.add('go'); }
+    cur = i;
+    $('#cchap').innerHTML = `<b>${String(i + 1).padStart(2, '0')}</b>${s.title}`;
+    $$('#chapters button').forEach((b, k) => b.classList.toggle('cur', k === i));
+  }
+
+  const cap = $('#cap'), capText = $('#capText');
+  function capAt(t) {
+    let k = -1; for (let i = 0; i < CAPS.length; i++) if (t >= CAPS[i].t) k = i;
+    if (k < 0) return -1;
+    const next = CAPS[k + 1] ? CAPS[k + 1].t : DUR;
+    return (t < next && t < CAPS[k].t + 8.5) ? k : -1;
+  }
+  function updateCaption() {
+    const k = capAt(t);
+    if (k === capIdx) return;
+    capIdx = k;
+    if (k < 0) { cap.classList.remove('show'); }
+    else { capText.textContent = CAPS[k].text; cap.classList.add('show'); if (playing && voiceOn && t - CAPS[k].t < 1) speak(CAPS[k].text); }
+    $$('.sc-line').forEach(el => el.classList.toggle('cur', +el.dataset.k === k));
+  }
+
+  /* ---------- particles (deterministic from t, so they freeze on pause) ---------- */
+  const fx = $('#fx').getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const P = Array.from({ length: 70 }, () => ({ x: rnd() * 1600, y: rnd() * 900, s: .4 + rnd() * 1.4, r: .8 + rnd() * 2.2, ph: rnd() * 6.28, c: ['#2dd6d6', '#4096ff', '#73d13d', '#7eb8da'][Math.floor(rnd() * 4)] }));
+  function drawFx(t) {
+    fx.clearRect(0, 0, 1600, 900);
+    const tt = reduce ? 0 : t;
+    for (const p of P) {
+      const x = p.x + Math.sin(tt * .25 + p.ph) * 40;
+      const y = ((p.y - tt * p.s * 9) % 900 + 900) % 900;
+      fx.globalAlpha = .18 + .22 * (0.5 + 0.5 * Math.sin(tt * .8 + p.ph));
+      fx.fillStyle = p.c; fx.beginPath(); fx.arc(x, y, p.r, 0, 6.283); fx.fill();
+    }
+    fx.globalAlpha = 1;
+  }
+
+  /* ---------- voice-over (device speech synthesis) ---------- */
+  const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+  let voice = null;
+  function pickVoice() {
+    if (!synth) return;
+    const vs = synth.getVoices(); if (!vs.length) return;
+    const pref = [v => /en-PH/i.test(v.lang), v => /natural/i.test(v.name) && /^en/i.test(v.lang), v => /Google US English/i.test(v.name), v => /en-GB/i.test(v.lang), v => /^en/i.test(v.lang)];
+    for (const f of pref) { const v = vs.find(f); if (v) { voice = v; return; } }
+  }
+  if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
+  function speak(text) {
+    if (!synth) return;
+    try { synth.cancel(); const u = new SpeechSynthesisUtterance(text.replace('ESWMP', 'E S W M P')); if (voice) u.voice = voice; u.rate = 1.02; u.pitch = 1; u.volume = 1; synth.speak(u); } catch {}
+  }
+  const hush = () => { try { synth && synth.cancel(); } catch {} };
+
+  /* ---------- music (generated with Web Audio; starts only after a click) ---------- */
+  let ac = null, master = null, nextT = 0, step = 0, gainTarget = -1;
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  const CH = [[48, 55, 60, 64, 67], [43, 50, 55, 59, 62], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60]];
+  function audioInit() {
+    if (ac) return;
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); master.gain.value = 0;
+      const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
+      const dl = ac.createDelay(); dl.delayTime.value = .375; const fb = ac.createGain(); fb.gain.value = .28; const wet = ac.createGain(); wet.gain.value = .22;
+      dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(master); ac._delay = dl;
+      nextT = ac.currentTime + .1;
+    } catch { ac = null; }
+  }
+  function pad(notes, at, len) {
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = .4;
+    const g = ac.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.05, at + 1.2); g.gain.setValueAtTime(.05, at + len - 1); g.gain.linearRampToValueAtTime(0, at + len + .4);
+    f.connect(g); g.connect(master);
+    notes.forEach(n => [-7, 7].forEach(d => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(n); o.detune.value = d; o.connect(f); o.start(at); o.stop(at + len + .5); }));
+  }
+  function pluck(n, at, vol) {
+    const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = mtof(n);
+    const g = ac.createGain(); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.0001, at + .32);
+    o.connect(g); g.connect(master); g.connect(ac._delay); o.start(at); o.stop(at + .35);
+  }
+  function thump(at) {
+    const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110, at); o.frequency.exponentialRampToValueAtTime(42, at + .18);
+    const g = ac.createGain(); g.gain.setValueAtTime(.32, at); g.gain.exponentialRampToValueAtTime(.0001, at + .3);
+    o.connect(g); g.connect(master); o.start(at); o.stop(at + .32);
+  }
+  const ARP = [0, 2, 3, 4, 3, 2, 1, 2];
+  function schedule() {
+    if (!ac || ac.state !== 'running') return;
+    while (nextT < ac.currentTime + .25) {
+      const ch = CH[Math.floor(step / 16) % 4];
+      if (step % 16 === 0) pad(ch.slice(1), nextT, 4);
+      if (step % 16 === 0 || step % 16 === 8) pluck(ch[0] - 12, nextT, .12);
+      pluck(ch[ARP[step % 8]] + 12, nextT, step % 2 ? .035 : .055);
+      if (step % 4 === 0 && t > 12 && t < 290) thump(nextT);
+      nextT += .25; step++;
+    }
+  }
+  function setMusicGain() {
+    if (!ac) return;
+    let g = musicOn && playing ? (voiceOn ? .45 : .8) : 0;
+    if (t > 290) g *= clamp((DUR - t) / 10, 0, 1);
+    if (t < 1.5) g *= t / 1.5;
+    if (Math.abs(g - gainTarget) > .01) { gainTarget = g; master.gain.setTargetAtTime(g, ac.currentTime, .25); }
+  }
+
+  /* ---------- transport ---------- */
+  const icoPlay = '<path d="M7 4v16l13-8z"/>', icoPause = '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>';
+  function play() {
+    if (t >= DUR) seek(0);
+    started = true; playing = true; $('#poster').hidden = true; $('#replay').hidden = true;
+    stage.classList.remove('paused'); $('#icoPlay').innerHTML = icoPause; $('#bPlay').setAttribute('aria-label', 'Pause');
+    audioInit(); if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+    if (ac) nextT = Math.max(nextT, ac.currentTime + .05);
+    capIdx = -2; last = performance.now();
+  }
+  function pause() {
+    playing = false; stage.classList.add('paused'); $('#icoPlay').innerHTML = icoPlay; $('#bPlay').setAttribute('aria-label', 'Play');
+    hush(); setMusicGain();
+    setTimeout(() => { if (!playing && ac && ac.state === 'running') ac.suspend().catch(() => {}); }, 900);
+  }
+  function toggle() { playing ? pause() : play(); }
+  function seek(nt) {
+    t = clamp(nt, 0, DUR); hush(); capIdx = -2;
+    const i = sceneAt(t); if (i === cur) { scenes[i].el.classList.add('snap'); renderScene(scenes[i], t - scenes[i].start); void scenes[i].el.offsetWidth; requestAnimationFrame(() => scenes[i].el.classList.remove('snap')); }
+    else switchScene(i);
+    if (!started) { started = true; $('#poster').hidden = true; }
+    $('#replay').hidden = t < DUR;
+    dirty = true;
+  }
+
+  function frame(now) {
+    const dt = Math.min(.1, (now - last) / 1000); last = now;
+    if (playing) { t += dt; if (t >= DUR) { t = DUR; pause(); $('#replay').hidden = false; } dirty = true; }
+    if (dirty) {
+      const i = sceneAt(t); if (i !== cur) switchScene(i);
+      renderScene(scenes[cur], t - scenes[cur].start);
+      updateCaption(); drawFx(t);
+      lt.style.visibility = scenes[cur].label ? '' : 'hidden';
+      bug.classList.toggle('show', t > 12.5 && t < 282);
+      const pct = (t / DUR) * 100;
+      $('#fill').style.width = pct + '%'; $('#thumb').style.left = pct + '%';
+      $('#tCur').textContent = fmt(t); $('#scrub').setAttribute('aria-valuenow', Math.floor(t)); $('#scrub').setAttribute('aria-valuetext', fmt(t));
+      dirty = playing;
+    }
+    syncVideos(); schedule(); setMusicGain();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- scaling ---------- */
+  const vp = $('#viewport');
+  const fit = () => { const w = vp.clientWidth, h = vp.clientHeight; stage.style.transform = `scale(${Math.min(w / 1600, h / 900)})`; };
+  new ResizeObserver(fit).observe(vp); fit();
+
+  /* ---------- UI wiring ---------- */
+  $('#pPlay').onclick = () => { voiceOn = false; syncTog(); play(); };
+  $('#pVoice').onclick = () => { voiceOn = true; syncTog(); play(); };
+  $('#bPlay').onclick = toggle;
+  $('#bRestart').onclick = () => { seek(0); play(); };
+  $('#replay').onclick = () => { seek(0); play(); };
+  function syncTog() {
+    $('#bCC').setAttribute('aria-pressed', ccOn); $('#bVoice').setAttribute('aria-pressed', voiceOn); $('#bMusic').setAttribute('aria-pressed', musicOn);
+    cap.classList.toggle('hide-cc', !ccOn);
+    if (!voiceOn) hush();
+  }
+  $('#bCC').onclick = () => { ccOn = !ccOn; syncTog(); };
+  $('#bVoice').onclick = () => { voiceOn = !voiceOn; syncTog(); if (voiceOn && playing && capIdx >= 0) speak(CAPS[capIdx].text); };
+  $('#bMusic').onclick = () => { musicOn = !musicOn; syncTog(); };
+  if (!synth) { $('#bVoice').disabled = true; $('#bVoice').title = 'Voice-over is not available in this browser'; $('#pVoice').hidden = true; }
+  const player = $('#player');
+  $('#bFull').onclick = () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (player.requestFullscreen) player.requestFullscreen().catch(() => {});
+    } catch {}
+  };
+
+  // scrubber
+  const scrub = $('#scrub'), tip = $('#tip');
+  const posT = e => { const r = scrub.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * DUR; };
+  let dragging = false;
+  scrub.addEventListener('pointerdown', e => { dragging = true; scrub.setPointerCapture(e.pointerId); seek(posT(e)); });
+  scrub.addEventListener('pointermove', e => {
+    const pt = posT(e), i = sceneAt(pt), r = scrub.getBoundingClientRect();
+    tip.textContent = `${fmt(pt)} · ${scenes[i].title}`; tip.style.left = clamp(e.clientX - r.left, 60, r.width - 60) + 'px';
+    if (dragging) seek(pt);
+  });
+  scrub.addEventListener('pointerup', () => { dragging = false; });
+  scrub.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { seek(t + 5); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { seek(t - 5); e.preventDefault(); }
+  });
+  scenes.slice(1).forEach(s => { const i = document.createElement('i'); i.style.left = (s.start / DUR * 100) + '%'; $('#ticks').appendChild(i); });
+
+  // keyboard
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input,textarea')) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'k') { if (e.target.tagName === 'BUTTON') return; toggle(); e.preventDefault(); }
+    else if (k === 'arrowright' && e.target !== scrub) seek(t + 5);
+    else if (k === 'arrowleft' && e.target !== scrub) seek(t - 5);
+    else if (k === 'c') $('#bCC').click();
+    else if (k === 'v') $('#bVoice').click();
+    else if (k === 'm') $('#bMusic').click();
+    else if (k === 'f') $('#bFull').click();
+  });
+
+  // chapters
+  const chapOl = $('#chapters');
+  scenes.forEach((s, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<button><span class="n">${String(i + 1).padStart(2, '0')}</span><span>${s.title}</span><span class="tc">${fmt(s.start)}</span></button>`;
+    li.firstChild.onclick = () => { seek(s.start + .01); if (!playing) play(); };
+    chapOl.appendChild(li);
+  });
+
+  // script panel
+  const scriptEl = $('#script'); let k = 0;
+  SCRIPT.forEach(b => {
+    const s = scenes[b.scene];
+    const div = document.createElement('div'); div.className = 'sc-block';
+    div.innerHTML = `<h3><span>${fmt(s.start)}–${fmt(s.end)}</span>${s.title}</h3><p class="os">On screen: ${b.screen}</p>`;
+    b.lines.forEach(([tc, text]) => {
+      const btn = document.createElement('button'); btn.className = 'sc-line'; btn.dataset.k = k++;
+      btn.innerHTML = `<span class="tc">${fmt(tc)}</span><span></span>`; btn.lastChild.textContent = text;
+      btn.onclick = () => { seek(tc - .3); if (!playing) play(); };
+      div.appendChild(btn);
+    });
+    scriptEl.appendChild(div);
+  });
+  $('#copyScript').onclick = async () => {
+    const txt = 'ESWMP Software Demo — Narration Script (5:00)\n\n' + SCRIPT.map(b => { const s = scenes[b.scene]; return `${fmt(s.start)}–${fmt(s.end)}  ${s.title}\nOn screen: ${b.screen}\n` + b.lines.map(([tc, x]) => `  ${fmt(tc)}  ${x}`).join('\n'); }).join('\n\n');
+    const btn = $('#copyScript');
+    try { await navigator.clipboard.writeText(txt); btn.textContent = 'Copied'; }
+    catch { const r = document.createRange(); r.selectNodeContents(scriptEl); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); btn.textContent = 'Selected — press Ctrl+C'; }
+    setTimeout(() => btn.textContent = 'Copy script', 2200);
+  };
+
+  if (RENDER) {
+    document.body.classList.add('render');
+    $('#poster').hidden = true; started = true; playing = true;
+    switchScene(0);
+    let prevT = 0;
+    // Advance to time nt (seconds). CSS transitions/animations are paused and stepped by the same dt,
+    // so every frame is deterministic regardless of how long the screenshot takes.
+    window.__frame = nt => {
+      const dt = Math.max(0, nt - prevT); prevT = nt; t = nt;
+      if (pendingUnsnap) { pendingUnsnap.classList.remove('snap'); pendingUnsnap = null; }
+      const i = sceneAt(t); if (i !== cur) switchScene(i);
+      const s = scenes[cur];
+      renderScene(s, t - s.start);
+      lt.classList.toggle('show', !!s.label && t - s.start >= .35);
+      lt.style.visibility = s.label ? '' : 'hidden';
+      bug.classList.toggle('show', t > 12.5 && t < 282);
+      $('#replay').hidden = true;
+      updateCaption(); drawFx(t);
+      for (const a of document.getAnimations()) { try { a.pause(); a.currentTime = (a.currentTime || 0) + dt * 1000; } catch {} }
+      // Seek footage to the exact frame (the outgoing scene's too, while it cross-fades).
+      const live = [s]; if (cur > 0 && t - s.start < .8) live.push(scenes[cur - 1]);
+      const seeks = [];
+      for (const sc of live) for (const o of sc.vids) {
+        const v = o.v, target = Math.max(0, Math.min(t - sc.start + o.off, (v.duration || 1e9) - .04));
+        if (Math.abs(v.currentTime - target) < .004) continue;
+        seeks.push(new Promise(res => { const to = setTimeout(res, 4000); v.addEventListener('seeked', () => { clearTimeout(to); res(); }, { once: true }); v.currentTime = target; }));
+      }
+      return Promise.all(seeks).then(() => cur);
+    };
+    window.__ready = () => Promise.all($$('video', stage).map(v => v.readyState >= 2 ? 0 : new Promise(r => { v.addEventListener('loadeddata', r, { once: true }); v.addEventListener('error', r, { once: true }); v.load(); })));
+    // Offline render of the music bed. Returns the number of 16-bit mono samples; read them with __pcm(start, count).
+    let pcm = null;
+    window.__renderMusic = async (duck) => {
+      const sr = 44100, oc = new OfflineAudioContext(1, sr * DUR, sr);
+      ac = oc; master = oc.createGain();
+      const comp = oc.createDynamicsCompressor(); master.connect(comp); comp.connect(oc.destination);
+      const dl = oc.createDelay(); dl.delayTime.value = .375; const fb = oc.createGain(); fb.gain.value = .28; const wet = oc.createGain(); wet.gain.value = .22;
+      dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(master); ac._delay = dl;
+      const base = duck ? .4 : .8;
+      master.gain.setValueAtTime(0, 0); master.gain.linearRampToValueAtTime(base, 1.5);
+      master.gain.setValueAtTime(base, 290); master.gain.linearRampToValueAtTime(0, DUR - .2);
+      for (let s = 0, at = .1; at < DUR - .5; s++, at += .25) {
+        const ch = CH[Math.floor(s / 16) % 4];
+        if (s % 16 === 0) pad(ch.slice(1), at, Math.min(4, DUR - at - .6));
+        if (s % 16 === 0 || s % 16 === 8) pluck(ch[0] - 12, at, .12);
+        pluck(ch[ARP[s % 8]] + 12, at, s % 2 ? .035 : .055);
+        if (s % 4 === 0 && at > 12 && at < 290) thump(at);
+      }
+      const buf = await oc.startRendering(), d = buf.getChannelData(0);
+      pcm = new Int16Array(d.length);
+      for (let k = 0; k < d.length; k++) pcm[k] = Math.max(-1, Math.min(1, d[k])) * 32767;
+      return pcm.length;
+    };
+    window.__pcm = (start, count) => { const u = new Uint8Array(pcm.buffer, start * 2, Math.min(count, pcm.length - start) * 2); let s = ''; for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); return btoa(s); };
+    return;
+  }
+
+  stage.classList.add('paused');
+  switchScene(0);
+  requestAnimationFrame(frame);
+})();
+</script>
