@@ -8,6 +8,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-04
+
+### Added — Waste in Cell can be edited from the SLF Data Table
+- **SLF Data Table → Edit → Cell Infrastructure → Waste in Cell is editable.**
+  The first click explains what the figure is (baseline share + approved
+  submissions) and what an edit affects; the field unlocks after
+  "I understand — edit".
+- A typed figure is **never stored as an override** — Waste in Cell stays the
+  formula (occupancy calc v6). On Save, the cell's **baseline share is
+  re-encoded** so the formula yields the figure typed. Approved submissions
+  are never changed.
+- **Previewed before saving.** The server dry-runs the change and shows every
+  cell's before/after — including any other cell that moves because a changed
+  baseline shifts the pre-baseline cutoff — the baseline rows that change,
+  submissions newly left out, the facility total, and how many portal users
+  are notified.
+- Refused, with the reason, when the figure is below the cell's approved
+  submissions, when the SLF has no baseline yet, or when the baseline is still
+  stored as Residual/Inert totals.
+- New endpoint: `POST /slf-facilities/:id/waste-in-cell` (`dryRun` supported).
+
+### Added — renaming a cell in Edit Baseline renames it everywhere
+- A cell name changed in **Baseline Data → Edit Baseline** becomes the cell's
+  official name (SLF Data Table → Cell Infrastructure), after a confirmation
+  listing each change. Dashboards, gauges, the portal and the cell name stored
+  on past submissions and baseline records all follow. Volumes and cell
+  assignments are unchanged.
+- Refused when the name is blank, over 60 characters, already used by another
+  cell of the SLF, or given two different values for one cell.
+- The rename cascade is shared with the SLF Data Table and now also rewrites
+  the baseline rows' stored cell names.
+
+### Fixed — Baseline Data → Edit Baseline
+- **Saving works.** The record lookup ignored hidden years and
+  non-operational SLFs, so such baselines answered "not found".
+- **Edits reach the SLF Portal.** The edit is written to the clicked record
+  and every live baseline container, so the admin table and the portal read
+  the same values; the portal reloads the full baseline (or offers Reload /
+  Keep editing when the operator has unsaved changes) and is notified.
+- **No stale data after saving.** The cached baseline list is cleared on
+  save and the facility's cell figures are recomputed.
+- **The View modal shows the edit** — it reads the live row instead of a
+  snapshot taken when it opened.
+- Inputs no longer lose focus on every keystroke; the form no longer opens
+  blank after the first close; hauler private-sector clients are no longer
+  stripped on save; server error messages are shown.
+
+### Changed
+- The secondary "EMB cell: …" line under a cell name is removed from the
+  admin Baseline Data views and the portal's Active/Closed cell tables. Each
+  cell shows one name. Display only — no data changed.
+
+### Tests
+- `wasteInCellEdit.test.js` (8 tests), `cellRenameCascade.test.js` (6 tests).
+
 ## [1.12.0] — 2026-12-02
 
 ### Added — unit changes on reverted submissions
