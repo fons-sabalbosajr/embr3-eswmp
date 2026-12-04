@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.1] — 2026-12-04
+
+### Changed
+- **Christmas decorations are turned off on the SLF Portal.** The portal no
+  longer shows the holiday sider layer, logo, garland or header decorations.
+  The admin side is unchanged and still follows its own holiday setting.
+
 ## [1.13.0] — 2026-12-04
 
 ### Added — Waste in Cell can be edited from the SLF Data Table
