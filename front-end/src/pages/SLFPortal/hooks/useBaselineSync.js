@@ -445,6 +445,17 @@ export default function useBaselineSync({
     if (!portalUser?.email || !activeSlfName) return;
     const sock = connectSocket("portal", portalUser.email);
     const handler = (payload) => {
+      // EMB edited the baseline VALUES (admin Edit Baseline modal). The handler
+      // below only refreshes the lock flags and haulers, so the totals and cell
+      // entries stayed on the pre-edit figures until a manual reload. Run the full
+      // loader instead — unless the operator has unsaved edits, in which case the
+      // Baseline tab offers the reload (Reload / Keep editing) rather than
+      // overwriting their work.
+      if (payload?.type === "baseline_admin_updated") {
+        if (dirtyGuardRef.current?.isDirtyNow?.()) setBaselineRemoteChanged(true);
+        else setBaselineRefresh((n) => n + 1);
+        return;
+      }
       // Accepts either shape: a bell notification ({ type }) or a data-refresh
       // ({ target }). The admin baseline endpoints emit both.
       const isBaselineEvent =

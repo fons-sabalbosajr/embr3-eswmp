@@ -81,6 +81,66 @@ const getBaselineUnit = (record) =>
     record?.baselineUnit || record?.totalVolumeAcceptedUnit || "m³",
   );
 
+// ── Cell names on baseline rows ──
+//
+// A row bound to an admin cell (integer `cellIndex`) takes its `cellName` from
+// the facility's OFFICIAL cell name (utils/cellNaming → resolveBaselineCellEntries),
+// re-applied on every save and read. So renaming a bound row here RENAMES THE
+// CELL ITSELF: the save sends `cellRenames` and the server updates the facility's
+// cellNames (SLF Data Table → Cell Infrastructure) and every stored copy, so the
+// new name shows everywhere. Unbound (legacy) rows have no official cell and
+// simply store the typed name.
+//
+// `cellLabel` is the portal operator's own name for a cell. It is shown, and kept
+// untouched unless the admin actually changes the name.
+const isBoundCell = (row) => Number.isInteger(row?.cellIndex) && row.cellIndex >= 0;
+const cellDisplayName = (row) => String(row?.cellLabel || "").trim() || String(row?.cellName || "").trim();
+const isCellRenamed = (row) =>
+  isBoundCell(row) && String(row.cellName || "").trim() !== String(row._loadedName || "").trim();
+
+/**
+ * Editor row → saved row. `_embCellName` is the official name and `_loadedName`
+ * the name shown when the editor opened.
+ */
+function toSavedCellEntry(entry, unit) {
+  const { _embCellName, _loadedName, ...row } = entry;
+  delete row.key; // editor-only React key
+  const typed = String(row.cellName || "").trim();
+  const next = { ...row, unit };
+  if (!isBoundCell(row)) {
+    next.cellName = typed;
+    delete next.cellLabel;
+  } else if (typed !== String(_loadedName || "").trim()) {
+    // Renamed → the cell's new official name; an operator label is superseded.
+    next.cellName = typed;
+    next.cellLabel = "";
+  } else {
+    // Untouched → exactly as loaded (official name + any operator label).
+    next.cellName = _embCellName || typed;
+  }
+  return next;
+}
+
+/**
+ * The cell renames to send, one per cell. Throws when two rows of the same cell
+ * were given different names.
+ */
+function collectCellRenames(rows) {
+  const byIndex = new Map();
+  rows.filter(isCellRenamed).forEach((row) => {
+    const name = String(row.cellName || "").trim();
+    const prev = byIndex.get(row.cellIndex);
+    if (prev && prev.name !== name) {
+      throw new Error(`Two rows of "${row._embCellName || `Cell ${row.cellIndex + 1}`}" were given different names ("${prev.name}" and "${name}"). Use one name per cell.`);
+    }
+    byIndex.set(row.cellIndex, { cellIndex: row.cellIndex, name, from: row._embCellName || `Cell ${row.cellIndex + 1}` });
+  });
+  return [...byIndex.values()];
+}
+
+const escapeHtml = (value) =>
+  String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+
 function StatCard({ label, value, color, bg, border }) {
   return (
     <div
@@ -166,7 +226,15 @@ function CellEntriesTable({ entries, unit = "m³", mov }) {
           dataIndex: "cellName",
           width: 190,
           onCell: () => ({ style: WRAP_CELL_STYLE }),
-          render: (v) => <Text strong style={{ fontSize: 11, whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "break-word" }}>{v || "—"}</Text>,
+          // One name only: the operator's own name when they gave one, otherwise
+          // the official cell name. (A secondary "EMB cell: …" line used to sit
+          // under it; it was display-only and read as a second name, so it was
+          // removed. Data is unaffected — rows stay linked by cellIndex.)
+          render: (_, row) => (
+            <Text strong style={{ fontSize: 11, whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "break-word" }}>
+              {cellDisplayName(row) || "—"}
+            </Text>
+          ),
         },
         {
           title: "Waste Type",
@@ -211,6 +279,32 @@ function CellEntriesTable({ entries, unit = "m³", mov }) {
       ].filter(Boolean)}
     />
     </>
+  );
+}
+
+// Module-level on purpose: declared inside BaselineData it was a NEW component
+// type on every render, so React remounted the Form.Items on each keystroke and
+// the Total Volume / legacy inputs lost focus after every digit typed.
+function VolumeRow({ label, nameVal, nameUnit }) {
+  return (
+    <Row gutter={8} style={{ marginBottom: 0 }}>
+      <Col span={16}>
+        <Form.Item name={nameVal} label={label}>
+          <InputNumber style={{ width: "100%" }} min={0} />
+        </Form.Item>
+      </Col>
+      <Col span={8}>
+        <Form.Item name={nameUnit} label="Unit">
+          <Select>
+            {UNIT_OPTIONS.map((u) => (
+              <Select.Option key={u} value={u}>
+                {u}
+              </Select.Option>
+            ))}
+          </Select>
+        </Form.Item>
+      </Col>
+    </Row>
   );
 }
 
@@ -265,6 +359,11 @@ function CellEntriesEditor({ cells, onChange }) {
                   value={c.cellName}
                   onChange={(e) => update(c.key, "cellName", e.target.value)}
                 />
+                {isCellRenamed(c) && (
+                  <Text type="warning" style={{ fontSize: 10 }}>
+                    Renames this cell everywhere on Save
+                  </Text>
+                )}
               </Col>
               <Col span={8}>
                 <Select
@@ -448,6 +547,18 @@ export default function BaselineData({
     });
   }, [baselines, getLockState, lockFilter, deferredSearch, baselineTab]);
 
+  // The View modal reads the LIVE row (by id) rather than the snapshot taken when
+  // it was opened — so an edit, a socket refresh or a manual Refresh shows up in
+  // it instead of the pre-edit copy. Falls back to the snapshot only if the row
+  // has since left the list (e.g. it was deleted).
+  const viewRecord = useMemo(
+    () =>
+      selectedRecord
+        ? baselines.find((row) => row._id === selectedRecord._id) || selectedRecord
+        : null,
+    [baselines, selectedRecord],
+  );
+
   const dummyBaselineCount = useMemo(
     () => baselines.filter((r) => r.isDummy).length,
     [baselines],
@@ -459,6 +570,9 @@ export default function BaselineData({
   const openEdit = (record) => {
     const baselineUnit = getBaselineUnit(record);
     setEditRecord(record);
+    // Clear the previous record's values first, so a field this record does not
+    // carry never shows (and re-saves) another SLF's figure.
+    form.resetFields();
     form.setFieldsValue({
       baselineUnit,
       totalVolumeAccepted: record.totalVolumeAccepted,
@@ -478,7 +592,11 @@ export default function BaselineData({
       (record.activeCellEntries || []).map((c, i) => ({
         ...c,
         key: `ac_${i}`,
-        cellName: c.cellName || "",
+        // Edit what the View modal shows; remember the official name so the
+        // save can tell a rename (→ cellLabel) from no change.
+        cellName: cellDisplayName(c),
+        _embCellName: String(c.cellName || "").trim(),
+        _loadedName: cellDisplayName(c),
         wasteType: c.wasteType || "",
         volume: c.volume ?? 0,
         unit: normalizeUnit(c.unit || baselineUnit),
@@ -488,19 +606,26 @@ export default function BaselineData({
       (record.closedCellEntries || []).map((c, i) => ({
         ...c,
         key: `cc_${i}`,
-        cellName: c.cellName || "",
+        cellName: cellDisplayName(c),
+        _embCellName: String(c.cellName || "").trim(),
+        _loadedName: cellDisplayName(c),
         wasteType: c.wasteType || "",
         volume: c.volume ?? 0,
         unit: normalizeUnit(c.unit || baselineUnit),
       })),
     );
     setHaulers(
+      // Spread first so each hauler's private-sector clients and each vehicle's
+      // selected clients survive the save — the editor does not expose them, and
+      // rebuilding the objects from the visible fields alone wiped them.
       (record.accreditedHaulers || []).map((h, i) => ({
+        ...h,
         key: `h_${i}`,
         haulerName: h.haulerName || "",
         numberOfTrucks: h.numberOfTrucks ?? 0,
         officeAddress: h.officeAddress || "",
         vehicles: (h.vehicles || []).map((v, j) => ({
+          ...v,
           key: `v_${i}_${j}`,
           plateNumber: v.plateNumber || "",
           vehicleType: v.vehicleType || "",
@@ -518,13 +643,61 @@ export default function BaselineData({
     } catch {
       return;
     }
+    if (!editRecord?._id) return;
+    // Cell rows must be identifiable — a nameless row cannot be bound to an admin
+    // cell and would show up on the portal as a blank entry.
+    const unnamed = [...activeCells, ...closedCells].filter((c) => !String(c.cellName || "").trim());
+    if (unnamed.length) {
+      Swal.fire(
+        "Cell name required",
+        `${unnamed.length} cell entr${unnamed.length === 1 ? "y has" : "ies have"} no cell name. Enter a name or remove the row before saving.`,
+        "warning",
+      );
+      return;
+    }
+    // Renaming a bound cell renames it for the whole facility — say so first.
+    let cellRenames;
+    try {
+      cellRenames = collectCellRenames([...activeCells, ...closedCells]);
+    } catch (renameError) {
+      Swal.fire("Cell name conflict", renameError.message, "warning");
+      return;
+    }
+    if (cellRenames.length) {
+      const confirm = await Swal.fire({
+        icon: "warning",
+        title: `Rename ${cellRenames.length === 1 ? "this cell" : `${cellRenames.length} cells`} everywhere?`,
+        html: `
+          <div style="text-align:left;font-size:13px;line-height:1.6">
+            <ul style="padding-left:18px;margin:0 0 8px">
+              ${cellRenames
+                .map((r) => `<li><b>${escapeHtml(r.from)}</b> → <b>${escapeHtml(r.name)}</b></li>`)
+                .join("")}
+            </ul>
+            <p style="margin:0 0 6px">This changes the cell's <b>official name</b> for
+            <b>${escapeHtml(editRecord.slfName || "this SLF")}</b>, not just this baseline:</p>
+            <ul style="padding-left:18px;margin:0 0 8px">
+              <li>SLF Data Table → Cell Infrastructure, dashboards and capacity gauges</li>
+              <li>The portal user's Baseline tab, cell selection and dashboard</li>
+              <li>The cell name stored on past submissions and baseline records, so reports and exports use it too</li>
+            </ul>
+            <p style="margin:0;color:#8c8c8c">Volumes and cell assignments do not change. The rename is recorded in Baseline History.</p>
+          </div>`,
+        width: 600,
+        showCancelButton: true,
+        confirmButtonText: "Rename everywhere",
+        cancelButtonText: "Back to editing",
+        confirmButtonColor: PURPLE,
+      });
+      if (!confirm.isConfirmed) return;
+    }
     setSaving(true);
     try {
       const vals = form.getFieldsValue();
       const baselineUnit = normalizeUnit(
         vals.totalVolumeAcceptedUnit || editRecord?.baselineUnit || "m³",
       );
-      await api.put(`/data-slf/baselines/${editRecord._id}`, {
+      const payload = {
         ...vals,
         baselineUnit,
         totalVolumeAcceptedUnit: baselineUnit,
@@ -532,29 +705,58 @@ export default function BaselineData({
         activeCellInertUnit: vals.activeCellInertUnit || baselineUnit,
         closedCellResidualUnit: vals.closedCellResidualUnit || baselineUnit,
         closedCellInertUnit: vals.closedCellInertUnit || baselineUnit,
-        activeCellEntries: activeCells.map(({ key, ...c }) => ({
-          ...c,
-          unit: normalizeUnit(c.unit || baselineUnit),
-        })),
-        closedCellEntries: closedCells.map(({ key, ...c }) => ({
-          ...c,
-          unit: normalizeUnit(c.unit || baselineUnit),
-        })),
+        activeCellEntries: activeCells.map((c) =>
+          toSavedCellEntry(c, normalizeUnit(c.unit || baselineUnit)),
+        ),
+        closedCellEntries: closedCells.map((c) =>
+          toSavedCellEntry(c, normalizeUnit(c.unit || baselineUnit)),
+        ),
         accreditedHaulers: haulers.map(({ key, vehicles, ...rest }) => ({
           ...rest,
           vehicles: (vehicles || []).map(({ key: vk, ...vrest }) => vrest),
         })),
-      });
+        cellRenames: cellRenames.map(({ cellIndex, name }) => ({ cellIndex, name })),
+      };
+      const { data: result } = await api.put(`/data-slf/baselines/${editRecord._id}`, payload);
+      // Apply what was saved to the row straight away. The View modal and the
+      // expanded row read this list, so they show the edit at once instead of
+      // waiting on the re-fetch below (which then replaces it with the server's
+      // canonical, unit-normalized copy).
+      const savedId = editRecord._id;
+      const blankTotal = payload.totalVolumeAccepted == null || payload.totalVolumeAccepted === "";
+      const savedRow = {
+        ...payload,
+        // A blank Total Volume is preserved server-side, never cleared.
+        ...(blankTotal
+          ? {
+              totalVolumeAccepted: editRecord.totalVolumeAccepted,
+              totalVolumeAcceptedUnit: editRecord.totalVolumeAcceptedUnit,
+            }
+          : {}),
+        lastUpdated: result?.data?.updatedAt || new Date().toISOString(),
+      };
+      setBaselines((prev) =>
+        prev.map((row) => (row._id === savedId ? { ...row, ...savedRow } : row)),
+      );
       Swal.fire({
         icon: "success",
         title: "Baseline Updated",
-        timer: 1200,
+        text:
+          result?.recordsUpdated > 1
+            ? `Saved to ${result.recordsUpdated} baseline records — the portal user's Baseline tab now shows the same values.`
+            : "The portal user's Baseline tab now shows the same values.",
+        timer: 1800,
         showConfirmButton: false,
       });
       setEditOpen(false);
+      invalidateCache(BASELINE_CACHE_KEY);
       fetchBaselines({ force: true });
-    } catch {
-      Swal.fire("Error", "Could not update baseline", "error");
+    } catch (err) {
+      Swal.fire(
+        "Error",
+        err?.response?.data?.message || "Could not update baseline",
+        "error",
+      );
     } finally {
       setSaving(false);
     }
@@ -1229,27 +1431,6 @@ export default function BaselineData({
     );
   };
 
-  const VolumeRow = ({ label, nameVal, nameUnit }) => (
-    <Row gutter={8} style={{ marginBottom: 0 }}>
-      <Col span={16}>
-        <Form.Item name={nameVal} label={label}>
-          <InputNumber style={{ width: "100%" }} min={0} />
-        </Form.Item>
-      </Col>
-      <Col span={8}>
-        <Form.Item name={nameUnit} label="Unit">
-          <Select>
-            {UNIT_OPTIONS.map((u) => (
-              <Select.Option key={u} value={u}>
-                {u}
-              </Select.Option>
-            ))}
-          </Select>
-        </Form.Item>
-      </Col>
-    </Row>
-  );
-
   return (
     <Spin spinning={loading}>
       {/* Header */}
@@ -1354,9 +1535,9 @@ export default function BaselineData({
         }}
         destroyOnHidden
       >
-        {selectedRecord &&
+        {viewRecord &&
           (() => {
-            const r = selectedRecord;
+            const r = viewRecord;
             const hasAC = (r.activeCellEntries || []).length > 0;
             const hasCC = (r.closedCellEntries || []).length > 0;
             return (
@@ -1759,7 +1940,12 @@ export default function BaselineData({
           })()}
       </Modal>
 
-      {/* ── Edit Baseline Modal ── */}
+      {/* ── Edit Baseline Modal ──
+          forceRender keeps the Form mounted so openEdit's setFieldsValue lands on
+          a connected form. destroyOnHidden used to be set alongside it, which
+          unmounted the Form after the first close — the next openEdit then wrote
+          to a disconnected form instance, so the modal opened blank and saved
+          blanks. */}
       <Modal
         title={
           <Space>
@@ -1772,9 +1958,10 @@ export default function BaselineData({
         onOk={handleSave}
         okText="Save"
         okButtonProps={{ icon: <SaveOutlined />, loading: saving }}
+        cancelButtonProps={{ disabled: saving }}
+        maskClosable={!saving}
         width={1100}
         forceRender
-        destroyOnHidden
       >
         <Form
           form={form}

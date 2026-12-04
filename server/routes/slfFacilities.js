@@ -1145,33 +1145,16 @@ router.put("/:id", adminOnly, async (req, res) => {
       }
 
       if (renamed.length) {
-        const ops = [];
-        for (const { index, name } of renamed) {
-          // Truck-level placement.
-          ops.push({
-            updateMany: {
-              filter: { slfGenerator: record._id, "trucks.cellIndex": index },
-              update: { $set: { "trucks.$[t].cellName": name } },
-              arrayFilters: [{ "t.cellIndex": index }],
-            },
-          });
-          // Per-vehicle placement (a truck can split its load across cells).
-          ops.push({
-            updateMany: {
-              filter: { slfGenerator: record._id, "trucks.vehicles.cellIndex": index },
-              update: { $set: { "trucks.$[].vehicles.$[v].cellName": name } },
-              arrayFilters: [{ "v.cellIndex": index }],
-            },
-          });
-        }
-        const result = await DataSLF.bulkWrite(ops, { ordered: false });
+        // Shared with the Baseline Data editor's rename (utils/cellRenameCascade).
+        const { propagateCellRenames } = require("../utils/cellRenameCascade");
+        const modified = await propagateCellRenames(DataSLF, record._id, renamed);
         writeLog("info", "slf.cell-rename", {
           message: `Cell rename propagated to submissions for ${record.lgu || record._id}`,
           ip: req.ip,
           meta: {
             facilityId: String(record._id),
             renamed,
-            submissionsUpdated: result?.modifiedCount ?? 0,
+            submissionsUpdated: modified,
           },
         });
       }
@@ -1372,6 +1355,175 @@ router.patch("/:id/cell-status", adminOnly, async (req, res) => {
     });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// ── Waste in Cell edit (SLF Data Table → Edit → Cell Infrastructure) ─────────
+//
+// Waste in Cell is baseline + approved submissions, so an admin figure is never
+// stored as an override (occupancy calc v6). Instead this re-encodes the cell's
+// BASELINE share so the formula produces the figure typed — see
+// utils/wasteInCellEdit.js for the rule and why a dry run comes first.
+//
+//   body: { cells: [{ index, value, unit }], dryRun: boolean }
+//   dryRun → the plan only (every cell before/after, the baseline rows that
+//            change, pre-baseline exclusions, who is affected). Nothing written.
+//   else   → writes the baseline rows to the record the formula reads + every
+//            live baseline container (what the portal reads), recomputes the
+//            facility's persisted cell figures and refreshes admin + portal.
+router.post("/:id/waste-in-cell", adminOnly, async (req, res) => {
+  try {
+    const { planWasteInCellEdit } = require("../utils/wasteInCellEdit");
+    const { OVERRIDE_FACILITY_FIELDS } = require("../utils/cellOccupancy");
+    const {
+      FACILITY_CELL_UNIT_SELECT,
+      prepareBaselineCellEntriesForSave,
+    } = require("../utils/baselineCellEntries");
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid facility id" });
+    }
+    const dryRun = req.body?.dryRun === true;
+    const facility = await SlfFacility.findOne({ _id: req.params.id, deletedAt: null })
+      .select(
+        `lgu numberOfCell cellNames cellStatuses cellTypes cellCapacities cellCapacityUnits ` +
+        `${OVERRIDE_FACILITY_FIELDS} ${FACILITY_CELL_UNIT_SELECT} wasteReceivedUnit volumeCapacityUnit isDummy`,
+      )
+      .lean();
+    if (!facility) return res.status(404).json({ message: "Facility not found" });
+
+    // The SAME record set refreshFacilityCellOccupancy computes from.
+    const entries = await DataSLF.find({
+      slfGenerator: facility._id,
+      deletedAt: null,
+      ...(facility.isDummy ? {} : { isDummy: { $ne: true } }),
+    })
+      .setOptions({ includeHiddenYears: true })
+      .select(`${OCCUPANCY_ENTRY_FIELDS} dateOfDisposal submittedBy`)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const plan = planWasteInCellEdit({
+      facility,
+      entries,
+      excludePreBaseline: await preBaselineExclusionEnabled(),
+      edits: req.body?.cells,
+    });
+
+    // Write set: the record the formula reads + every live container.
+    const containers = await DataSLF.find({
+      slfGenerator: facility._id,
+      deletedAt: null,
+      $or: [{ trucks: { $exists: false } }, { trucks: { $size: 0 } }],
+    })
+      .setOptions({ includeHiddenYears: true, includeNonOperationalSlf: true })
+      .select("_id submittedBy")
+      .lean();
+    const targetIds = [...new Set([plan.baselineId, ...containers.map((c) => String(c._id))])];
+    const [portalUsers, baselineSubmitters] = await Promise.all([
+      UserPortal.find({ assignedSlf: facility._id }).select("email").lean(),
+      DataSLF.find({ _id: { $in: targetIds } })
+        .setOptions({ includeHiddenYears: true, includeNonOperationalSlf: true })
+        .distinct("submittedBy"),
+    ]);
+    const recipients = [
+      ...new Set(
+        [...portalUsers.map((p) => p.email), ...baselineSubmitters]
+          .map((email) => String(email || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    const summary = {
+      unit: plan.unit,
+      cells: plan.cells,
+      sideEffectCells: plan.sideEffectCells,
+      baselineChanges: plan.baselineChanges,
+      excludedBefore: plan.excludedBefore,
+      excludedAfter: plan.excludedAfter,
+      totalBefore: plan.totalBefore,
+      totalAfter: plan.totalAfter,
+      baselineRecords: targetIds.length,
+      portalUserCount: recipients.length,
+    };
+    if (dryRun) return res.json({ dryRun: true, ...summary });
+
+    const actor = getRequestActor(req);
+    await DataSLF.updateMany(
+      { _id: { $in: targetIds } },
+      {
+        $set: {
+          activeCellEntries: prepareBaselineCellEntriesForSave(plan.activeCellEntries, facility, { actor }),
+          closedCellEntries: prepareBaselineCellEntriesForSave(plan.closedCellEntries, facility, { closed: true, actor }),
+        },
+      },
+    ).setOptions({ includeHiddenYears: true, includeNonOperationalSlf: true });
+
+    // Persist the derived figures every reader uses (cellFillValues & co.).
+    let refreshed = null;
+    try {
+      const { refreshFacilityCellOccupancy } = require("./dataSLF");
+      refreshed = await refreshFacilityCellOccupancy(req, facility._id);
+    } catch (refreshError) {
+      writeLog("warn", "slfFacility.occupancy_refresh_failed", {
+        message: `Could not refresh cell occupancy after a Waste in Cell edit for ${facility.lgu || facility._id}: ${refreshError.message}`,
+        ip: req.ip,
+        meta: { facilityId: String(facility._id) },
+      });
+    }
+
+    const requested = plan.cells.filter((c) => c.requested);
+    const description = requested
+      .map((c) => `${c.cellName}: ${c.before.toLocaleString()} → ${c.after.toLocaleString()} ${plan.unit}`)
+      .join("; ");
+    const slfName = facility.lgu || "SLF";
+    try {
+      const Transaction = require("../models/Transaction");
+      await Transaction.create({
+        companyName: slfName,
+        type: "baseline_update",
+        description: `Admin set Waste in Cell (baseline share re-encoded) — ${description}`,
+        performedBy: actor,
+        meta: { slfName, facilityId: String(facility._id), wasteInCell: requested, baselineChanges: plan.baselineChanges },
+      });
+    } catch { /* audit row is best-effort */ }
+    if (recipients.length) {
+      await Notification.insertMany(
+        recipients.map((email) => ({
+          recipient: email,
+          type: "baseline_update",
+          title: "Baseline Updated by EMB",
+          message: `EMB adjusted the baseline cell volumes for ${slfName} (${description}).`,
+          meta: { slfName },
+        })),
+        { ordered: false },
+      ).catch(() => {});
+    }
+
+    refreshAdmin(req, "baselines");
+    refreshAdmin(req, "facility");
+    recipients.forEach((email) => {
+      notifyPortal(req, email, {
+        type: "baseline_admin_updated",
+        title: "Baseline Updated by EMB",
+        message: `EMB adjusted the baseline cell volumes for ${slfName}.`,
+      });
+      refreshPortal(req, email, "baselines");
+      refreshPortal(req, email, "facility");
+    });
+
+    writeLog("info", "slfFacility.wasteInCell", {
+      message: `Waste in Cell set for ${slfName} — ${description}`,
+      user: actor,
+      ip: req.ip,
+      meta: { facilityId: String(facility._id), recordsUpdated: targetIds.length },
+    });
+
+    const updated = await SlfFacility.findById(facility._id).lean();
+    res.json({ ...summary, facility: updated, refreshed: !!refreshed });
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ message: error.message, code: error.code, details: error.details });
+    }
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });

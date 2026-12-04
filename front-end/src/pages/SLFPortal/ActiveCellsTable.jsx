@@ -48,19 +48,12 @@ export default function ActiveCellsTable({
           title: "Cell Name",
           dataIndex: "cellName",
           key: "cellName",
-          // The operator's own name first when they
-          // gave one, with the admin's cell under it.
+          // One name: the operator's own name when they gave one, otherwise the
+          // official cell name. (The "EMB cell: …" line under it was display-only
+          // and read as a second name, so it was removed — rows stay linked to
+          // their cell by cellIndex.)
           render: (v, r) =>
-            r.cellLabel ? (
-              <div style={{ lineHeight: 1.3 }}>
-                <Text style={{ fontSize: 12.5 }}>{r.cellLabel}</Text>
-                <div>
-                  <Text type="secondary" style={{ fontSize: 11 }}>
-                    EMB cell: {v || "—"}
-                  </Text>
-                </div>
-              </div>
-            ) : (
+            r.cellLabel || (
               v || (
                 <Text
                   type="secondary"

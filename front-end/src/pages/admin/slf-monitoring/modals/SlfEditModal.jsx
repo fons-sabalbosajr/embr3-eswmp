@@ -8,6 +8,12 @@ import { AlertOutlined, BankOutlined, BarChartOutlined, CalculatorOutlined, Data
 // eslint's no-undef cannot catch this — window.Image is a legitimate global.
 import { Button, Card, Checkbox, Col, Collapse, DatePicker, Divider, Empty, Form, Image, Input, InputNumber, Modal, Popconfirm, Progress, Row, Select, Space, Spin, Switch, Table, Tabs, Tag, Tooltip, Typography, Upload, message } from "antd";
 import CellGaugeLegend from "../CellGaugeLegend";
+import { useState } from "react";
+import _Swal from "sweetalert2";
+import { wasteInCellExplanationHtml } from "../wasteInCellEdit";
+
+// Over the AntD modal, same as SLFMonitoring's popups.
+const Swal = _Swal.mixin({ customClass: { container: "swal-over-modal" } });
 import { Cell as RCell, Pie, PieChart, Tooltip as RTooltip } from "recharts";
 
 const { Text } = Typography;
@@ -119,6 +125,32 @@ export default function SlfEditModal({
   setConvDensity,
   setConvM3ToTons,
 }) {
+  // Waste in Cell stays locked until the admin has read what editing it does.
+  // One acknowledgement per facility per opening: cancelling the form, or
+  // switching to another facility, asks again. Keyed rather than reset in an
+  // effect, so no extra render is needed.
+  const fillSessionKey = modalOpen && editing?._id ? String(editing._id) : "";
+  const [fillUnlockedFor, setFillUnlockedFor] = useState("");
+  const fillEditUnlocked = !!fillSessionKey && fillUnlockedFor === fillSessionKey;
+  const setFillEditUnlocked = (on) => setFillUnlockedFor(on ? fillSessionKey : "");
+
+  const requestFillEdit = async (index, unit) => {
+    if (fillEditUnlocked || !editing?._id || !canEdit) return;
+    const cellName =
+      String(form.getFieldValue(["cellNames", index]) || "").trim() || `Cell ${index + 1}`;
+    const result = await Swal.fire({
+      icon: "info",
+      title: "Editing Waste in Cell",
+      html: wasteInCellExplanationHtml({ record: editing, index, unit, cellName }),
+      width: 680,
+      showCancelButton: true,
+      confirmButtonText: "I understand — edit",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#2f54eb",
+    });
+    if (result.isConfirmed) setFillEditUnlocked(true);
+  };
+
   return (
     <Modal
       title={
@@ -186,6 +218,7 @@ export default function SlfEditModal({
       open={modalOpen}
       onCancel={() => {
         setModalOpen(false);
+        setFillEditUnlocked(false);
         form.resetFields();
         setConvArea(null);
         setConvDepth(null);
@@ -1682,16 +1715,30 @@ export default function SlfEditModal({
                                                   </Form.Item>
                                                 </Col>
                                                 <Col span={12}>
-                                                  {/* READ-ONLY: Waste in Cell is
-                                                      baseline + approved submissions,
-                                                      recomputed by the server. A typed
-                                                      figure used to replace it and hid
-                                                      the baseline and every approval. */}
+                                                  {/* Waste in Cell is baseline +
+                                                      approved submissions. It is
+                                                      editable, but a typed figure is
+                                                      never stored as an override: on
+                                                      Save the server re-encodes this
+                                                      cell's BASELINE share (after a
+                                                      dry-run preview) so the formula
+                                                      yields it. Locked until the admin
+                                                      acknowledges the explanation. */}
                                                   <Form.Item
                                                     label={
-                                                      <Tooltip title="Baseline + approved portal submissions. Change the baseline or the submission to change it.">
-                                                        <span>Waste in Cell</span>
+                                                      <Tooltip title="Baseline + approved portal submissions. Editing it re-encodes this cell's baseline share on Save — you'll see what changes before it saves.">
+                                                        <span>
+                                                          Waste in Cell{" "}
+                                                          <InfoCircleOutlined style={{ color: "#2f54eb" }} />
+                                                        </span>
                                                       </Tooltip>
+                                                    }
+                                                    extra={
+                                                      fillEditUnlocked ? (
+                                                        <span style={{ fontSize: 11 }}>
+                                                          Changes re-encode the baseline share — previewed before saving.
+                                                        </span>
+                                                      ) : null
                                                     }
                                                     name={[
                                                       "cellFillValues",
@@ -1705,8 +1752,15 @@ export default function SlfEditModal({
                                                       style={{
                                                         width: "100%",
                                                       }}
-                                                      disabled
-                                                      readOnly
+                                                      disabled={!editing?._id || !canEdit}
+                                                      readOnly={!fillEditUnlocked}
+                                                      min={0}
+                                                      step={THREE_DECIMAL_STEP}
+                                                      onFocus={(e) => {
+                                                        if (fillEditUnlocked) return;
+                                                        e.target.blur();
+                                                        requestFillEdit(i, cellBaselineUnit);
+                                                      }}
                                                       precision={3}
                                                       placeholder="0"
                                                       addonAfter={

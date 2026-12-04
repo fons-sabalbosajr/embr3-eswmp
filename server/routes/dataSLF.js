@@ -4251,10 +4251,35 @@ router.delete("/hauler-clients/:slfGeneratorId", adminOnly, async (req, res) => 
 });
 
 // Admin update baseline data for a specific DataSLF record
+//
+// Why this no longer edits only the clicked record:
+//
+//   • The record id comes from GET /baselines, which reads ACROSS every year and
+//     every facility state. A plain findById here ran through the year-visibility
+//     and non-operational-SLF plugins, so a baseline whose record fell outside the
+//     visible year answered 404 and the modal reported "Could not update".
+//   • The admin row and the portal read can be answered by DIFFERENT records: the
+//     admin aggregation elects the newest volume-free record, while the portal
+//     reads the SLF's baseline-only container(s) — the only records a portal save
+//     writes to. Editing the clicked record alone changed the admin table and left
+//     the portal on the old figures. The edit now lands on the clicked record AND
+//     every live container, so both reads return what the admin saved.
+//   • Nothing invalidated the cached GET /baselines (120s) or told the portal, so
+//     the table re-fetched the pre-edit payload right after "Baseline Updated".
 router.put("/baselines/:id", async (req, res) => {
   try {
-    const entry = await DataSLF.findById(req.params.id);
-    if (!entry) return res.status(404).json({ message: "Baseline record not found" });
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid baseline record id" });
+    }
+    const entry = await DataSLF.findById(req.params.id)
+      .setOptions({ includeHiddenYears: true, includeNonOperationalSlf: true })
+      .lean();
+    if (!entry || entry.deletedAt) return res.status(404).json({ message: "Baseline record not found" });
+
+    const actor = req.body.updatedBy || getRequestActor(req);
+    const fallbackUnit = normalizeVolumeUnit(
+      req.body.baselineUnit || req.body.totalVolumeAcceptedUnit || entry.baselineUnit || entry.totalVolumeAcceptedUnit || "m³",
+    );
 
     const fields = [
       "baselineUnit",
@@ -4266,75 +4291,225 @@ router.put("/baselines/:id", async (req, res) => {
       "closedCellInertVolume", "closedCellInertUnit",
       "closedCellHazardousVolume", "closedCellHazardousUnit",
       "acceptsHazardousWaste",
-      "accreditedHaulers",
-      "activeCellEntries",
-      "closedCellEntries",
     ];
+    const updateFields = {};
     for (const f of fields) {
       if (req.body[f] === undefined) continue;
-      // #2: never blank out an existing Total Volume Accepted via a partial admin
-      // edit. A null/empty/non-numeric incoming value preserves the stored value
-      // (0 is valid and still applies; a numeric string is coerced to a Number).
-      // Deliberate clearing is done via DELETE /baselines/:id, not this handler.
-      if (f === "totalVolumeAccepted") {
-        const resolved = resolveTotalVolumeForUpdate(req.body[f]);
-        if (!resolved.apply) continue; // preserve existing stored value
-        entry[f] = resolved.value;
-        continue;
-      }
-      entry[f] = req.body[f];
+      updateFields[f] = req.body[f];
     }
+    // #2: never blank out an existing Total Volume Accepted via a partial admin
+    // edit. A null/empty/non-numeric incoming value preserves the stored value —
+    // together with the unit it was stored in (0 is valid and still applies).
+    // Deliberate clearing is done via DELETE /baselines/:id, not this handler.
+    if ("totalVolumeAccepted" in updateFields) {
+      const resolved = resolveTotalVolumeForUpdate(updateFields.totalVolumeAccepted);
+      if (resolved.apply) {
+        updateFields.totalVolumeAccepted = resolved.value;
+      } else {
+        delete updateFields.totalVolumeAccepted;
+        delete updateFields.totalVolumeAcceptedUnit;
+      }
+    }
+    // Enum-constrained unit fields: an unexpected spelling must not 500 the save.
+    ENTRY_UNIT_FIELDS.forEach((field) => {
+      if (updateFields[field]) updateFields[field] = normalizeVolumeUnit(updateFields[field], fallbackUnit);
+    });
+
+    // Same hauler shape the portal save stores — clients and per-vehicle client
+    // selections included, so an admin edit cannot strip them.
+    if (req.body.accreditedHaulers !== undefined) {
+      updateFields.accreditedHaulers = sanitizeAccreditedHaulers(req.body.accreditedHaulers, fallbackUnit);
+    }
+
     // Cell entries follow the unit the admin declared for each cell — the same
     // rule the portal save applies — so an admin edit can't reintroduce a conflict.
-    if (entry.slfGenerator && (req.body.activeCellEntries !== undefined || req.body.closedCellEntries !== undefined)) {
-      const unitFacility = await SlfFacility.findById(entry.slfGenerator)
-        .select(FACILITY_CELL_UNIT_SELECT)
-        .lean()
-        .catch(() => null);
-      if (unitFacility) {
-        const actor = getRequestActor(req);
-        if (req.body.activeCellEntries !== undefined) {
-          entry.activeCellEntries = prepareBaselineCellEntriesForSave(
-            req.body.activeCellEntries, unitFacility, { actor },
-          );
-        }
-        if (req.body.closedCellEntries !== undefined) {
-          entry.closedCellEntries = prepareBaselineCellEntriesForSave(
-            req.body.closedCellEntries, unitFacility, { closed: true, actor },
-          );
-        }
+    const unitFacility = entry.slfGenerator
+      ? await SlfFacility.findById(entry.slfGenerator)
+          .select(FACILITY_CELL_UNIT_SELECT)
+          .lean()
+          .catch(() => null)
+      : null;
+
+    // ── Cell renames: "rename the cell everywhere" ──
+    // A name an admin types over a cell in Edit Baseline is the facility's
+    // OFFICIAL cell name (SLF Data Table → Cell Infrastructure), not a label on
+    // this baseline. Checked up front — nothing is written if one is invalid — and
+    // applied to the in-memory facility first, so the rows below bind to the new
+    // names.
+    const requestedRenames = Array.isArray(req.body.cellRenames) ? req.body.cellRenames : [];
+    let cellRenamePlan = { renamed: [] };
+    if (requestedRenames.length) {
+      if (!unitFacility) {
+        return res.status(400).json({
+          message: "This baseline is not linked to an SLF facility, so its cells cannot be renamed. Link the facility first, or rename the cells in SLF Data Table → Edit.",
+        });
+      }
+      const { planCellRenames } = require("../utils/cellRenameCascade");
+      cellRenamePlan = planCellRenames(unitFacility, requestedRenames);
+      if (cellRenamePlan.renamed.length) unitFacility.cellNames = cellRenamePlan.names;
+    }
+
+    for (const [field, closed] of [["activeCellEntries", false], ["closedCellEntries", true]]) {
+      if (req.body[field] === undefined) continue;
+      const rows = Array.isArray(req.body[field]) ? req.body[field] : [];
+      updateFields[field] = unitFacility
+        ? prepareBaselineCellEntriesForSave(rows, unitFacility, { closed, actor })
+        : rows;
+    }
+
+    // Write set: the clicked record (what the admin table shows) + every live
+    // baseline-only container (what the portal reads).
+    const containerIds = await findMatchingBaselineOnlyIds({
+      slfName: entry.slfName,
+      slfGenerator: entry.slfGenerator,
+      lguCompanyName: entry.lguCompanyName,
+    });
+    const targetIds = [...new Set([String(entry._id), ...containerIds])];
+
+    if (cellRenamePlan.renamed.length) {
+      await SlfFacility.updateOne(
+        { _id: entry.slfGenerator },
+        { $set: { cellNames: cellRenamePlan.names } },
+      );
+      // Same cascade as a rename made in the SLF Data Table: rewrite the stored
+      // cell-name copies on submissions and baseline rows, keyed on cellIndex.
+      try {
+        const { propagateCellRenames } = require("../utils/cellRenameCascade");
+        const modified = await propagateCellRenames(DataSLF, entry.slfGenerator, cellRenamePlan.renamed);
+        writeLog("info", "slf.cell-rename", {
+          message: `Cell renamed from Baseline Data for ${entry.slfName || entry.slfGenerator}`,
+          user: actor,
+          ip: req.ip,
+          meta: { facilityId: String(entry.slfGenerator), renamed: cellRenamePlan.renamed, recordsUpdated: modified },
+        });
+      } catch (cascadeError) {
+        // Index-resolved views already show the new name; only stored copies lag.
+        writeLog("error", "slf.cell-rename.failed", {
+          message: `Cell rename propagation failed: ${cascadeError.message}`,
+          meta: { facilityId: String(entry.slfGenerator) },
+        });
       }
     }
-    await entry.save();
+
+    if (Object.keys(updateFields).length) {
+      await DataSLF.updateMany({ _id: { $in: targetIds } }, { $set: updateFields })
+        .setOptions({ includeHiddenYears: true, includeNonOperationalSlf: true });
+    }
 
     // Keep the facility's declared unit in step with the baseline's unit, so an
     // admin editing the baseline unit doesn't leave the facility (and every admin
     // view that reads it) describing the volumes with the old one.
     await syncFacilityDeclaredUnit(
       entry.slfGenerator,
-      entry.baselineUnit || entry.totalVolumeAcceptedUnit,
+      updateFields.baselineUnit || updateFields.totalVolumeAcceptedUnit || entry.baselineUnit || entry.totalVolumeAcceptedUnit,
     );
 
-    await Transaction.create({
-      dataEntry: entry._id,
-      submissionId: entry.submissionId,
-      companyName: entry.slfName,
-      submittedBy: entry.submittedBy,
-      type: "baseline_update",
-      description: `Admin updated baseline data for ${entry.slfName}`,
-      performedBy: req.body.updatedBy || getRequestActor(req),
-      meta: { entryId: entry._id, slfName: entry.slfName },
+    // Cell entries / volumes are the baseline half of Waste in Cell: re-derive the
+    // facility's persisted per-cell figures (gauges, portal capacity check) now
+    // rather than on the next submission. Best-effort — never fails the save.
+    if (entry.slfGenerator) {
+      await refreshFacilityCellOccupancy(req, entry.slfGenerator).catch((refreshError) => {
+        writeLog("warn", "baseline.admin-update.occupancy_refresh_failed", {
+          message: `Could not refresh cell occupancy after an admin baseline edit: ${refreshError.message}`,
+          meta: { entryId: entry._id },
+        });
+      });
+    }
+
+    const [updated, submitterEmails] = await Promise.all([
+      DataSLF.findById(entry._id)
+        .setOptions({ includeHiddenYears: true, includeNonOperationalSlf: true })
+        .lean(),
+      DataSLF.find({ _id: { $in: targetIds } })
+        .setOptions({ includeHiddenYears: true, includeNonOperationalSlf: true })
+        .distinct("submittedBy"),
+    ]);
+    const recipients = [
+      ...new Set(
+        [...submitterEmails, entry.submittedBy]
+          .map((email) => String(email || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    const slfName = entry.slfName || entry.lguCompanyName || "this SLF";
+    const renameText = cellRenamePlan.renamed
+      .map((r) => `${r.from} → ${r.name}`)
+      .join(", ");
+
+    await Promise.all([
+      // A baseline event belongs to the BASELINE, not to a submission thread —
+      // identified by slfName only (see BASELINE_TXN_TYPES).
+      Transaction.create({
+        companyName: slfName,
+        submittedBy: entry.submittedBy,
+        type: "baseline_update",
+        description: `Admin updated baseline data for ${slfName}${renameText ? ` (cells renamed: ${renameText})` : ""}`,
+        performedBy: actor,
+        meta: {
+          entryId: entry._id,
+          slfName,
+          recordsUpdated: targetIds.length,
+          ...(cellRenamePlan.renamed.length ? { cellRenames: cellRenamePlan.renamed } : {}),
+        },
+      }).catch(() => {}),
+      recipients.length
+        ? Notification.insertMany(
+            recipients.map((email) => ({
+              recipient: email,
+              type: "baseline_update",
+              title: "Baseline Updated by EMB",
+              message: `An administrator updated the baseline data for ${slfName}.`,
+              meta: { slfName },
+            })),
+            { ordered: false },
+          ).catch(() => {})
+        : Promise.resolve(),
+    ]);
+
+    // Bust the cached GET /baselines + derived dashboards, and reload both sides.
+    // The baselines entry is awaited (refreshAdmin's own sweep is fire-and-forget)
+    // so the admin table's immediate re-fetch can never be answered from Redis
+    // with the pre-edit payload.
+    await require("../utils/serverCache").invalidate(BASELINES_CACHE_PREFIX).catch(() => {});
+    refreshAdmin(req, "baselines");
+    // A cell rename changes the FACILITY: the SLF Data Table, dashboards and the
+    // portal's facility card re-read on the "facility" target.
+    const renamedCells = cellRenamePlan.renamed.length > 0;
+    let portalRecipients = recipients;
+    if (renamedCells) {
+      refreshAdmin(req, "facility");
+      const assigned = await UserPortal.find({ assignedSlf: entry.slfGenerator })
+        .select("email")
+        .lean()
+        .catch(() => []);
+      portalRecipients = [
+        ...new Set([...recipients, ...assigned.map((u) => String(u.email || "").trim()).filter(Boolean)]),
+      ];
+    }
+    portalRecipients.forEach((email) => {
+      if (recipients.includes(email)) {
+        notifyPortal(req, email, {
+          type: "baseline_admin_updated",
+          title: "Baseline Updated by EMB",
+          message: `An administrator updated the baseline data for ${slfName}.`,
+        });
+        refreshPortal(req, email, "baselines");
+      }
+      if (renamedCells) refreshPortal(req, email, "facility");
     });
 
     writeLog("info", "baseline.admin-update", {
-      message: `Admin updated baseline for ${entry.slfName}`,
-      user: req.body.updatedBy || getRequestActor(req),
-      meta: { entryId: entry._id, slfName: entry.slfName },
+      message: `Admin updated baseline for ${slfName}`,
+      user: actor,
+      meta: { entryId: entry._id, slfName, recordsUpdated: targetIds.length },
     });
 
-    res.json({ message: "Baseline updated", data: entry });
+    res.json({ message: "Baseline updated", data: updated, recordsUpdated: targetIds.length });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    if (error.name === "ValidationError" || error.name === "CastError") {
+      return res.status(400).json({ message: error.message });
+    }
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });

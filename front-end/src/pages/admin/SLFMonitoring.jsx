@@ -169,6 +169,7 @@ import SlfLguModal from "./slf-monitoring/modals/SlfLguModal";
 import CellAssignmentModal from "./slf-monitoring/modals/CellAssignmentModal";
 import SlfDetailModal from "./slf-monitoring/modals/SlfDetailModal";
 import SlfEditModal from "./slf-monitoring/modals/SlfEditModal";
+import { collectWasteInCellEdits, wasteInCellPreviewHtml } from "./slf-monitoring/wasteInCellEdit";
 import PortalGenerators from "./slf-monitoring/PortalGenerators";
 import HaulerClientsTab from "./slf-monitoring/HaulerClientsTab";
 import HaulerClientsEditor from "./slf-monitoring/HaulerClientsEditor";
@@ -1954,15 +1955,87 @@ export default function SLFMonitoring({
           .filter((d) => d.title || d.url || d.description || d.docType),
       };
       Object.assign(payload, computeFields(payload));
-      // Waste in Cell is no longer typed here: it is always baseline + approved
-      // submissions, recomputed by the server after this save. The derived
-      // figures are sent back only so cells keep their place when the list
-      // changes; the server never treats them as a declaration.
+      // Waste in Cell is baseline + approved submissions, recomputed by the
+      // server after this save; the facility PUT never treats these figures as a
+      // declaration. An admin CHANGE to one is applied separately, after the
+      // save, by re-encoding that cell's baseline share — previewed first.
+      const fillEdits =
+        editing && editing._id
+          ? collectWasteInCellEdits({
+              record: editing,
+              formValues: fieldValue("cellFillValues", []),
+              unit: baselineCellUnit,
+            })
+          : [];
+      if (fillEdits.length) {
+        const originalCellCount = Math.max(
+          Number(editing.numberOfCell || 0),
+          (editing.cellCapacities || []).length,
+        );
+        if (cellCountForUnits !== originalCellCount) {
+          Swal.fire(
+            "Save the cell changes first",
+            "You changed both the number of cells and a Waste in Cell figure. Save the cell changes first, then reopen the form and set Waste in Cell, so each figure goes to the right cell.",
+            "warning",
+          );
+          setSaving(false);
+          return;
+        }
+        let plan;
+        try {
+          const { data } = await api.post(`/slf-facilities/${editing._id}/waste-in-cell`, {
+            dryRun: true,
+            cells: fillEdits.map(({ index, value, unit }) => ({ index, value, unit })),
+          });
+          plan = data;
+        } catch (previewError) {
+          Swal.fire(
+            "Waste in Cell cannot be set",
+            previewError.response?.data?.message || previewError.message || "The change could not be previewed.",
+            "warning",
+          );
+          setSaving(false);
+          return;
+        }
+        const confirm = await Swal.fire({
+          icon: "warning",
+          title: "Confirm Waste in Cell change",
+          html: wasteInCellPreviewHtml(plan),
+          width: 760,
+          showCancelButton: true,
+          confirmButtonText: "Save and re-encode baseline",
+          cancelButtonText: "Back to editing",
+          confirmButtonColor: "#2f54eb",
+        });
+        if (!confirm.isConfirmed) {
+          setSaving(false);
+          return;
+        }
+        // The facility save carries the CURRENT derived figures, not the typed
+        // ones, so nothing reads a half-applied number in between.
+        payload.cellFillValues = payload.cellFillValues.map((value, index) => {
+          const edit = fillEdits.find((e) => e.index === index);
+          return edit ? edit.original : value;
+        });
+      }
       if (editing && editing._id) {
-        const { data } = await api.put(
+        const { data: savedFacility } = await api.put(
           `/slf-facilities/${editing._id}`,
           payload,
         );
+        let data = savedFacility;
+        let fillNote = "";
+        if (fillEdits.length) {
+          try {
+            const { data: applied } = await api.post(`/slf-facilities/${editing._id}/waste-in-cell`, {
+              cells: fillEdits.map(({ index, value, unit }) => ({ index, value, unit })),
+            });
+            if (applied?.facility) data = { ...savedFacility, ...applied.facility };
+            fillNote = " Waste in Cell updated — the baseline share was re-encoded and the portal was notified.";
+          } catch (applyError) {
+            fillNote = ` The facility was saved, but Waste in Cell was NOT changed: ${applyError.response?.data?.message || applyError.message}`;
+          }
+        }
         const updatedRecord = { ...data, ...computeFields(data) };
         setRecords((prev) => {
           const exists = prev.some((r) => r._id === data._id);
@@ -1987,8 +2060,8 @@ export default function SLFMonitoring({
         savedIdentity = data;
         Swal.fire(
           "Saved",
-          `${payload.lgu || "SLF"} data records successfully saved!`,
-          "success",
+          `${payload.lgu || "SLF"} data records successfully saved!${fillNote}`,
+          fillNote.includes("NOT changed") ? "warning" : "success",
         );
         saved = true;
       } else {

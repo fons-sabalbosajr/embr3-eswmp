@@ -284,6 +284,29 @@ function baselineRowCellIndex(facility, rows, entry) {
 }
 
 /**
+ * The cell each BASELINE row is counted in, exactly as computeCellOccupancy
+ * places it — one function for both, so anything that edits a cell's baseline
+ * share (PATCH /slf-facilities/:id/waste-in-cell) adjusts the rows the formula
+ * actually counts there.
+ *
+ *   active[i]  — always a cell index (legacy rows with no usable cell keep the
+ *                old placement: name ordinal, then list position).
+ *   closed[i]  — a cell index, or null when the row names no real cell (such a
+ *                row is reported as unplaced, never guessed into an open cell).
+ */
+function placeBaselineEntries(facility, rows, baseline) {
+  return {
+    active: (baseline?.activeCellEntries || []).map((entry, orderIndex) => {
+      const bound = baselineRowCellIndex(facility, rows, entry);
+      const parsed = parseCellIndex(entry?.cellName);
+      const preferred = bound ?? (parsed != null && parsed >= 0 && rows[parsed] ? parsed : orderIndex);
+      return findBestCellIndex(rows, entry?.wasteType, preferred);
+    }),
+    closed: (baseline?.closedCellEntries || []).map((entry) => baselineRowCellIndex(facility, rows, entry)),
+  };
+}
+
+/**
  * Choose the cell a volume belongs to.
  *
  * An explicit, in-range index ALWAYS wins — including when that cell is closed.
@@ -491,16 +514,12 @@ function computeCellOccupancy(facility, entries = [], { unitSource = null } = {}
   // A closed entry is only placed when it identifies a real cell; it is never
   // guessed into an open one.
   let unplacedBaselineTotal = 0;
+  const placement = placeBaselineEntries(facility, rows, baseline);
   if (baseline?.activeCellEntries?.length) {
     baseline.activeCellEntries.forEach((entry, orderIndex) => {
-      const bound = baselineRowCellIndex(facility, rows, entry);
-      // Legacy rows with no usable cell keep the old placement (name ordinal,
-      // then list position) so their figures do not vanish.
-      const parsed = parseCellIndex(entry.cellName);
-      const preferred = bound ?? (parsed != null && parsed >= 0 && rows[parsed] ? parsed : orderIndex);
       addVolume(
         rows,
-        findBestCellIndex(rows, entry.wasteType, preferred),
+        placement.active[orderIndex],
         entry.volume,
         entry.unit || baseline.baselineUnit || targetUnit,
         targetUnit,
@@ -508,8 +527,8 @@ function computeCellOccupancy(facility, entries = [], { unitSource = null } = {}
       );
     });
   }
-  (baseline?.closedCellEntries || []).forEach((entry) => {
-    const bound = baselineRowCellIndex(facility, rows, entry);
+  (baseline?.closedCellEntries || []).forEach((entry, orderIndex) => {
+    const bound = placement.closed[orderIndex];
     const fromUnit = entry.unit || baseline.baselineUnit || targetUnit;
     if (bound === null) {
       const converted = convertVolume(Number(entry.volume || 0), fromUnit, targetUnit);
@@ -837,6 +856,7 @@ const OCCUPANCY_CALC_VERSION = 7;
 
 module.exports = {
   computeCellOccupancy,
+  placeBaselineEntries,
   OCCUPANCY_CALC_VERSION,
   applyPreBaselineRule,
   chooseBaselineEntry,
