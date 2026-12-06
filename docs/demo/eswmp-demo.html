@@ -391,6 +391,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--teal);outl
 .hexes{position:absolute;left:50px;top:110px;width:600px;height:440px}
 .hex{position:absolute;width:150px;height:170px}
 .hex > div{width:100%;height:100%;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:linear-gradient(160deg,#2d5f8a,#1a3353);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;font-weight:700;font-size:16px;line-height:1.15}
+.hex.none > div{background:linear-gradient(160deg,#25384f,#18293d);color:#8fa5bf}
 .hex small{display:block;font-size:12px;font-weight:500;color:#a9c0da;margin-top:4px}
 .pin2{position:absolute;width:20px;height:20px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 4px 8px rgba(0,0,0,.4)}
 .pin2[data-at]{transform:rotate(-45deg) translateY(-50px)}
@@ -699,7 +700,7 @@ body.render .viewport{width:1920px;height:1080px}
               <div class="ui-mi"><i data-ic="inbox"></i>Requests</div>
               <div class="ui-mi"><i data-ic="spark"></i>Ask VERA</div>
             </div>
-            <div class="ui-head"><h4>Data Entry</h4><span style="font-size:13px;color:#8c8c8c">SLF ABC (Sample) · Tarlac</span><span class="sp"></span><span class="clk">Wed, 2 Dec 2026 · 9:41 AM</span><span class="ui-bell"><i data-ic="bell" style="display:inline-flex;width:22px;height:22px"></i></span><span class="ui-av">SA</span></div>
+            <div class="ui-head"><h4>Data Entry</h4><span style="font-size:13px;color:#8c8c8c">SLF ABC (Sample) · Pampanga</span><span class="sp"></span><span class="clk">Wed, 2 Dec 2026 · 9:41 AM</span><span class="ui-bell"><i data-ic="bell" style="display:inline-flex;width:22px;height:22px"></i></span><span class="ui-av">SA</span></div>
 
             <div class="card" style="left:244px;top:116px;width:680px;height:560px">
               <div class="card-t"><i data-ic="truck" style="display:inline-flex;width:18px;height:18px"></i>New disposal entry <span style="margin-left:auto;font-size:12px;color:#8c8c8c;font-weight:500;font-family:var(--f-body)">Load 1</span></div>
@@ -863,27 +864,33 @@ body.render .viewport{width:1920px;height:1080px}
         <!-- 9. MAP + CALENDAR -->
         <section class="scene s-map" data-start="204" data-end="228" data-title="Map, calendar and clients" data-label="Admin · Map &amp; Calendar">
           <div class="mapbox fx-left" data-at="0.3">
-            <p class="boxt">SLF Map · Region III</p><p class="boxs">Seven provinces · sample facilities</p>
+            <p class="boxt">SLF Map · Region III</p><p class="boxs">Operational SLFs by province · 16 in total</p>
             <div class="hexes">
-              <div class="hex fx-pop" data-at="0.8" style="left:158px;top:0"><div>Tarlac<small>2 SLFs</small></div></div>
-              <div class="hex fx-pop" data-at="0.95" style="left:316px;top:0"><div>Nueva<br>Ecija<small>3 SLFs</small></div></div>
-              <div class="hex fx-pop" data-at="1.1" style="left:474px;top:0;width:120px"><div>Aurora<small>1 SLF</small></div></div>
-              <div class="hex fx-pop" data-at="1.25" style="left:79px;top:128px"><div>Zambales<small>2 SLFs</small></div></div>
-              <div class="hex fx-pop" data-at="1.4" style="left:237px;top:128px"><div>Pampanga<small>3 SLFs</small></div></div>
-              <div class="hex fx-pop" data-at="1.55" style="left:395px;top:128px"><div>Bulacan<small>2 SLFs</small></div></div>
-              <div class="hex fx-pop" data-at="1.7" style="left:158px;top:256px"><div>Bataan<small>1 SLF</small></div></div>
-              <span class="pin2 fx-drop" data-at="2.6" style="left:210px;top:30px;background:#52c41a"></span>
-              <span class="pin2 fx-drop" data-at="2.8" style="left:268px;top:60px;background:#52c41a"></span>
-              <span class="pin2 fx-drop" data-at="3.0" style="left:370px;top:24px;background:#52c41a"></span>
-              <span class="pin2 fx-drop" data-at="3.2" style="left:420px;top:66px;background:#fa8c16"></span>
-              <span class="pin2 fx-drop" data-at="3.4" style="left:520px;top:40px;background:#52c41a"></span>
-              <span class="pin2 fx-drop" data-at="3.6" style="left:120px;top:160px;background:#52c41a"></span>
-              <span class="pin2 fx-drop" data-at="3.8" style="left:290px;top:150px;background:#ff4d4f"></span>
-              <span class="pin2 fx-drop" data-at="4.0" style="left:330px;top:196px;background:#52c41a"></span>
-              <span class="pin2 fx-drop" data-at="4.2" style="left:450px;top:160px;background:#fa8c16"></span>
-              <span class="pin2 fx-drop" data-at="4.4" style="left:210px;top:290px;background:#52c41a"></span>
+              <div class="hex fx-pop none" data-at="0.80" style="left:158px;top:0px"><div>Tarlac<small>No operational SLF</small></div></div>
+              <div class="hex fx-pop" data-at="0.95" style="left:316px;top:0px"><div>Nueva<br>Ecija<small>2 operational SLFs</small></div></div>
+              <div class="hex fx-pop" data-at="1.10" style="left:474px;top:0px;width:120px"><div>Aurora<small>4 operational SLFs</small></div></div>
+              <div class="hex fx-pop" data-at="1.25" style="left:79px;top:128px"><div>Zambales<small>4 operational SLFs</small></div></div>
+              <div class="hex fx-pop" data-at="1.40" style="left:237px;top:128px"><div>Pampanga<small>3 operational SLFs</small></div></div>
+              <div class="hex fx-pop none" data-at="1.55" style="left:395px;top:128px"><div>Bulacan<small>No operational SLF</small></div></div>
+              <div class="hex fx-pop" data-at="1.70" style="left:158px;top:256px"><div>Bataan<small>3 operational SLFs</small></div></div>
+              <span class="pin2 fx-drop" data-at="2.40" style="left:370px;top:112px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="2.52" style="left:392px;top:112px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="2.64" style="left:491px;top:112px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="2.76" style="left:513px;top:112px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="2.88" style="left:535px;top:112px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.00" style="left:557px;top:112px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.12" style="left:111px;top:240px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.24" style="left:133px;top:240px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.36" style="left:155px;top:240px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.48" style="left:177px;top:240px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.60" style="left:280px;top:240px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.72" style="left:302px;top:240px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.84" style="left:324px;top:240px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="3.96" style="left:201px;top:368px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="4.08" style="left:223px;top:368px;background:#52c41a"></span>
+              <span class="pin2 fx-drop" data-at="4.20" style="left:245px;top:368px;background:#52c41a"></span>
             </div>
-            <div class="legend fx-fade" data-at="5"><span><i style="background:#52c41a"></i>Operational</span><span><i style="background:#fa8c16"></i>Near capacity</span><span><i style="background:#ff4d4f"></i>For closure</span></div>
+            <div class="legend fx-fade" data-at="4.6"><span><i style="background:#52c41a"></i>Operational</span><span><i style="background:#fa8c16"></i>Near capacity</span></div>
           </div>
           <div class="photo-card fx-pop" data-at="5.2" data-out="7.6" style="left:330px;top:300px"><img src="media/DJI_0324.jpg" alt="Aerial photo of a sanitary landfill cell"><div>Facility photo<small>Drone survey · Region III</small></div></div>
           <div class="calbox fx-right" data-at="7.6">
@@ -958,9 +965,9 @@ body.render .viewport{width:1920px;height:1080px}
           </div>
           </div>
           <div class="ba-photos">
-            <div class="ba-ph fx-scale" data-at="29.1"><img src="media/DJI_0181.jpg" alt="Lined leachate ponds at a landfill"><span>Monitored.</span></div>
+            <div class="ba-ph fx-scale" data-at="29.1"><img src="media/DJI_0946.jpg" alt="Landfill cells under black geomembrane cover on a hillside" style="object-position:50% 65%"><span>Monitored.</span></div>
             <div class="ba-ph fx-scale" data-at="29.5"><img src="media/DJI_0293.jpg" alt="Aerial view of landfill cells in a forested valley"><span>Measured.</span></div>
-            <div class="ba-ph fx-scale" data-at="29.9"><img src="media/DJI_0206.jpg" alt="Landfill cells and ponds from above"><span>Managed.</span></div>
+            <div class="ba-ph fx-scale" data-at="29.9"><img src="media/DJI_0993.jpg" alt="Leachate ponds and aerated treatment lagoons at a landfill" style="object-position:72% 55%"><span>Managed.</span></div>
           </div>
           <div class="baband fx-blur" data-at="30.4" style="top:700px">From weeks-old paperwork to <span class="grad-text">live, verified data.</span></div>
         </section>

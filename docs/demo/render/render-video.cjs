@@ -2,7 +2,7 @@
 //
 // Needs: Google Chrome, plus `npm install puppeteer-core@23.11.1 ffmpeg-static@5.2.0` in some folder,
 // run with NODE_PATH pointing at that folder's node_modules:
-//   NODE_PATH=<dir>/node_modules node render-video.cjs [--fps 30] [--test 25,110,170] [--no-captions]
+//   NODE_PATH=<dir>/node_modules node render-video.cjs [--fps 30] [--test 25,110,170] [--no-captions] [--from 248 --to 282]
 // Output (docs/demo/video/): ESWMP_Demo.mp4 (music + captions) and ESWMP_Demo_VoiceOver.mp4 (adds narration).
 // --test renders only the listed seconds to PNG, for a quick visual check.
 const fs = require('fs');
@@ -83,12 +83,21 @@ function wavHeader(samples, sr = 44100) {
   const over = vo.filter(v => v.dur > lines[v.i].max);
   log(`narration: ${vo.length} lines` + (over.length ? `, ${over.length} run long: ${over.map(v => v.i).join(',')}` : ''));
 
-  // 3. frames -> H.264
-  const video = path.join(WORK, 'video.mp4');
+  // 3. frames -> H.264. With --from S --to E only that span is captured and swapped into the last full render (.work/video.mp4).
+  const SEG = args.from != null && args.to != null;
+  const F0 = SEG ? Math.round(+args.from * FPS) : 0, F1 = SEG ? Math.round(+args.to * FPS) : DUR * FPS;
+  const full = path.join(WORK, 'video.mp4');
+  const video = SEG ? path.join(WORK, 'segment.mp4') : full;
+  if (SEG && !fs.existsSync(full)) throw new Error('--from/--to needs an earlier full render in .work/video.mp4');
   const enc = spawn(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise((res, rej) => enc.on('close', c => c === 0 ? res() : rej(new Error('ffmpeg exit ' + c))));
-  const total = DUR * FPS, t0 = Date.now();
-  for (let f = 0; f < total; f++) {
+  const total = F1, t0 = Date.now();
+  if (SEG) { // advance the timeline to the span without capturing: whole seconds, then the last second frame by frame
+    for (let s = 0; s < Math.floor(F0 / FPS) - 1; s++) await page.evaluate(x => window.__frame(x), s);
+    for (let f = Math.max(0, F0 - FPS); f < F0; f++) await page.evaluate(x => window.__frame(x), f / FPS);
+    log(`capturing ${F0 / FPS}s–${F1 / FPS}s`);
+  }
+  for (let f = F0; f < total; f++) {
     await page.evaluate(x => window.__frame(x), f / FPS);
     const jpg = await page.screenshot({ type: 'jpeg', quality: 93, optimizeForSpeed: true });
     if (!enc.stdin.write(jpg)) await new Promise(r => enc.stdin.once('drain', r));
@@ -96,11 +105,22 @@ function wavHeader(samples, sr = 44100) {
   }
   enc.stdin.end(); await done; await browser.close();
   log('video encoded');
+  let muxVideo = video;
+  if (SEG) {
+    const a = F0 / FPS, b = F1 / FPS;
+    muxVideo = path.join(WORK, 'video_spliced.mp4');
+    run(ffmpeg, ['-y', '-loglevel', 'error', '-i', full, '-i', video, '-filter_complex',
+      `[0:v]trim=end=${a},setpts=PTS-STARTPTS[p0];[1:v]setpts=PTS-STARTPTS[p1];[0:v]trim=start=${b},setpts=PTS-STARTPTS[p2];[p0][p1][p2]concat=n=3:v=1:a=0[v]`,
+      '-map', '[v]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', String(FPS), '-movflags', '+faststart', muxVideo]);
+    fs.copyFileSync(muxVideo, full); // the spliced video becomes the new full render
+    log('spliced into full video');
+    muxVideo = full;
+  }
 
   // 4. mux
   const main = path.join(OUT, `ESWMP_Demo${SUFFIX}.mp4`);
-  run(ffmpeg, ['-y', '-loglevel', 'error', '-i', video, '-i', path.join(WORK, 'music.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', 'volume=1.7,alimiter=limit=0.89:level=false', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-shortest', '-movflags', '+faststart', main]);
-  const inputs = ['-i', video, '-i', path.join(WORK, 'music_duck.wav')];
+  run(ffmpeg, ['-y', '-loglevel', 'error', '-i', muxVideo, '-i', path.join(WORK, 'music.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', 'volume=1.7,alimiter=limit=0.89:level=false', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-shortest', '-movflags', '+faststart', main]);
+  const inputs = ['-i', muxVideo, '-i', path.join(WORK, 'music_duck.wav')];
   const chains = []; const labels = ['[1:a]'];
   vo.forEach((v, k) => { inputs.push('-i', v.file); const ms = Math.round(caps[v.i][0] * 1000); chains.push(`[${k + 2}:a]adelay=${ms}:all=1,volume=1.25[v${k}]`); labels.push(`[v${k}]`); });
   const filter = chains.join(';') + `;${labels.join('')}amix=inputs=${labels.length}:normalize=0:duration=first,alimiter=limit=0.89:level=false[a]`;
