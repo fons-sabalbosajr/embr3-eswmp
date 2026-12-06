@@ -66,3 +66,6 @@ docs/build/
 # ignored by their own .gitignore files. The README's overview video is a compact
 # 720p copy at docs/video/ESWMP_Overview.mp4, which IS tracked.
 docs/demo/media/*.mp4
+# Drone photos used by the demo's before/after scene, kept local only.
+docs/demo/media/DJI_0946.jpg
+docs/demo/media/DJI_0993.jpg
