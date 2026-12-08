@@ -22,7 +22,7 @@
  * --------------
  * For every facility whose live containers ALL have an empty roster while a live
  * submission of the same facility still carries one, the newest such copy —
- * vehicles and private-sector clients included — is written back onto the empty
+ * vehicles included (its clients are handled by the second step) — is written back onto the empty
  * containers.
  *
  * Why "all containers empty" is safe to treat as a loss: a facility with no
@@ -42,6 +42,27 @@
  *   • Idempotent — once restored, the facility no longer matches, so startup
  *     costs one aggregate.
  *   • Every restore is logged (App Logs → baseline.haulers.restored).
+ *
+ * Clients (second step, restoreWipedHaulerClients)
+ * ------------------------------------------------
+ * The roster copy the first step restored is not guaranteed to carry clients.
+ * A hauler can hold them in `privateSectorClients`, in the legacy `clients`, or
+ * only on each vehicle's `selectedClients`, and the portal shows the first of
+ * those only. PWS got its 141 haulers back with no clients.
+ *
+ * So for every facility whose containers hold haulers but show NOT ONE client,
+ * each hauler showing none has its `privateSectorClients` is rebuilt from:
+ *   1. the union of that hauler's clients across every copy of the roster
+ *      (getAuthoritativeHaulersForEntry — the same union submissions are
+ *      validated against), and, for a hauler still empty,
+ *   2. the clients its own trips recorded (`trucks[].selectedClients` and each
+ *      vehicle's), so a client actually served is never lost.
+ * A facility where any hauler still lists a client is left alone; the manual
+ * script can target one facility with --slf to fill its client-less haulers
+ * regardless.
+ *
+ * Each container is written only if it has not changed since it was read, so a
+ * portal save in between wins. Logged as baseline.haulers.clients_restored.
  */
 const DataSLF = require("../models/DataSLF");
 const { writeLog } = require("./logger");
@@ -136,8 +157,222 @@ async function restoreWipedBaselineHaulers({ apply = true } = {}) {
   return restored;
 }
 
+// ── Step 2: clients ─────────────────────────────────────────────────────────
+
+const { comparableText } = require("./nameMatch");
+
+const sizeOf = (expr) => ({ $cond: [{ $isArray: expr }, { $size: expr }, 0] });
+// The clients the SLF Portal DISPLAYS for a hauler — its normalizeHaulerRecord
+// reads `privateSectorClients` and, only when that is absent, the legacy
+// `clients`. Clients held only on vehicles, or in `clients` next to an empty
+// `privateSectorClients`, are on the record but invisible, which is exactly the
+// state PWS was left in — so they count as missing here, and the union below
+// (which includes them) puts them where the portal looks.
+const DISPLAYED_CLIENT_ROWS = {
+  $cond: [
+    { $isArray: "$$h.privateSectorClients" },
+    { $size: "$$h.privateSectorClients" },
+    { $cond: [{ $ifNull: ["$$h.privateSectorClients", false] }, 1, sizeOf("$$h.clients")] },
+  ],
+};
+
+const displayedClientCount = (hauler) => {
+  const psc = hauler?.privateSectorClients;
+  if (Array.isArray(psc)) return psc.length;
+  if (psc) return 1;
+  return Array.isArray(hauler?.clients) ? hauler.clients.length : 0;
+};
+
+const clientKey = (client) =>
+  comparableText(typeof client === "string" ? client : client?.clientName || client?.name);
+
+/** Facilities whose containers hold haulers but show not a single client. */
+async function findFacilitiesWithClientlessRosters({ slfGenerator = null } = {}) {
+  return DataSLF.aggregate([
+    {
+      $match: {
+        deletedAt: null,
+        ...(slfGenerator ? { slfGenerator } : { slfGenerator: { $ne: null } }),
+        "accreditedHaulers.0": { $exists: true },
+        ...CONTAINER_FILTER,
+      },
+    },
+    {
+      $project: {
+        slfGenerator: 1,
+        slfName: 1,
+        clientRows: { $sum: { $map: { input: "$accreditedHaulers", as: "h", in: DISPLAYED_CLIENT_ROWS } } },
+      },
+    },
+    {
+      $group: {
+        _id: "$slfGenerator",
+        slfName: { $first: "$slfName" },
+        containerIds: { $push: "$_id" },
+        clientRows: { $sum: "$clientRows" },
+      },
+    },
+    ...(slfGenerator ? [] : [{ $match: { clientRows: 0 } }]),
+  ]).option(ALL_RECORDS);
+}
+
+/** hauler key → clients its trips recorded, de-duplicated by client name. */
+async function clientsFromTrips(slfGenerator) {
+  const rows = await DataSLF.aggregate([
+    { $match: { deletedAt: null, slfGenerator, "trucks.0": { $exists: true } } },
+    { $project: { trucks: { hauler: 1, selectedClients: 1, vehicles: { selectedClients: 1 } } } },
+    { $unwind: "$trucks" },
+    {
+      $project: {
+        hauler: { $toLower: { $trim: { input: { $ifNull: ["$trucks.hauler", ""] } } } },
+        haulerName: "$trucks.hauler",
+        client: {
+          $concatArrays: [
+            { $ifNull: ["$trucks.selectedClients", []] },
+            {
+              $reduce: {
+                input: { $ifNull: ["$trucks.vehicles", []] },
+                initialValue: [],
+                in: { $concatArrays: ["$$value", { $ifNull: ["$$this.selectedClients", []] }] },
+              },
+            },
+          ],
+        },
+      },
+    },
+    { $match: { hauler: { $ne: "" } } },
+    { $unwind: "$client" },
+    {
+      $group: {
+        _id: { hauler: "$hauler", client: { $toLower: { $trim: { input: { $ifNull: ["$client.clientName", ""] } } } } },
+        haulerName: { $first: "$haulerName" },
+        client: { $first: "$client" },
+      },
+    },
+    { $match: { "_id.client": { $ne: "" } } },
+  ])
+    .option({ ...ALL_RECORDS, allowDiskUse: true });
+
+  const byHauler = new Map();
+  rows.forEach((row) => {
+    const key = comparableText(row.haulerName);
+    if (!key) return;
+    if (!byHauler.has(key)) byHauler.set(key, []);
+    byHauler.get(key).push(row.client);
+  });
+  return byHauler;
+}
+
+/** Stored shape of a restored client: the baseline save's whitelist, no blanks-as-undefined. */
+function toStoredClient(client, sanitizeClient) {
+  const clean = sanitizeClient(client);
+  if (!clean || !clean.clientName) return null;
+  return Object.fromEntries(Object.entries(clean).filter(([, v]) => v !== undefined));
+}
+
+function dedupeClients(clients) {
+  const seen = new Set();
+  return clients.filter((client) => {
+    const key = clientKey(client);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * @param {{ apply?: boolean, slfGenerator?: import("mongoose").Types.ObjectId|null }} [options]
+ *   slfGenerator: fill that facility's client-less haulers even if others have clients.
+ */
+async function restoreWipedHaulerClients({ apply = true, slfGenerator = null } = {}) {
+  const { getAuthoritativeHaulersForEntry, sanitizeClient } = require("../routes/dataSLF");
+  const facilities = await findFacilitiesWithClientlessRosters({ slfGenerator });
+  const restored = [];
+
+  for (const facility of facilities) {
+    // Source 1 — the union of every roster copy. Source 2 — the trips, read
+    // only if source 1 leaves a hauler empty.
+    // A failed union read (e.g. a timeout) still leaves the trips to read from.
+    const union = await getAuthoritativeHaulersForEntry({ slfGenerator: facility._id }).catch((err) => {
+      writeLog("warn", "baseline.haulers.clients_restore.union_failed", {
+        message: `Could not read the roster union for ${facility.slfName || facility._id}: ${err.message}`,
+        meta: { slfGenerator: String(facility._id) },
+      });
+      return [];
+    });
+    const fromCopies = new Map(
+      (union || []).map((h) => [comparableText(h.haulerName), h.clients || []]),
+    );
+    let fromTrips = null;
+
+    const containers = await DataSLF.find({ _id: { $in: facility.containerIds }, deletedAt: null, ...CONTAINER_FILTER })
+      .setOptions(ALL_RECORDS)
+      .select("accreditedHaulers updatedAt")
+      .lean();
+
+    let haulersFilled = 0;
+    let clientsRestored = 0;
+    let containersWritten = 0;
+    for (const container of containers) {
+      let changed = false;
+      const roster = [];
+      for (const hauler of container.accreditedHaulers || []) {
+        if (displayedClientCount(hauler) > 0) {
+          roster.push(hauler);
+          continue;
+        }
+        const key = comparableText(hauler?.haulerName || hauler?.name);
+        let clients = dedupeClients((fromCopies.get(key) || []).map((c) => toStoredClient(c, sanitizeClient)).filter(Boolean));
+        if (!clients.length && key) {
+          if (!fromTrips) fromTrips = await clientsFromTrips(facility._id);
+          clients = dedupeClients((fromTrips.get(key) || []).map((c) => toStoredClient(c, sanitizeClient)).filter(Boolean));
+        }
+        if (!clients.length) {
+          roster.push(hauler);
+          continue;
+        }
+        roster.push({ ...hauler, privateSectorClients: clients });
+        changed = true;
+        haulersFilled += 1;
+        clientsRestored += clients.length;
+      }
+      if (!changed) continue;
+      if (apply) {
+        const result = await DataSLF.updateOne(
+          { _id: container._id, updatedAt: container.updatedAt },
+          { $set: { accreditedHaulers: roster } },
+        ).setOptions(ALL_RECORDS);
+        if (!(result.modifiedCount ?? result.nModified)) continue;
+      }
+      containersWritten += 1;
+    }
+    if (!containersWritten) continue;
+
+    // Counted per container above; report per facility (containers hold the same roster).
+    const perContainerHaulers = Math.round(haulersFilled / containersWritten);
+    const perContainerClients = Math.round(clientsRestored / containersWritten);
+    const entry = {
+      slfGenerator: String(facility._id),
+      slfName: facility.slfName || "",
+      haulers: perContainerHaulers,
+      clients: perContainerClients,
+      containers: containersWritten,
+    };
+    restored.push(entry);
+    if (apply) {
+      writeLog("warn", "baseline.haulers.clients_restored", {
+        message: `Restored ${entry.clients} client(s) on ${entry.haulers} accredited hauler(s) for "${entry.slfName || entry.slfGenerator}" (${containersWritten} baseline container(s))`,
+        meta: entry,
+      });
+    }
+  }
+
+  return restored;
+}
+
 module.exports = {
   restoreWipedBaselineHaulers,
+  restoreWipedHaulerClients,
   CONTAINER_FILTER,
   EMPTY_ROSTER_FILTER,
 };

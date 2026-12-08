@@ -303,6 +303,17 @@ async function runStartupMaintenance() {
       },
     ],
     [
+      // After the roster restore, so a roster it just put back gets its clients too.
+      "baseline hauler client restore",
+      async () => {
+        const { restoreWipedHaulerClients } = require("./utils/restoreWipedBaselineHaulers");
+        const restored = await restoreWipedHaulerClients();
+        restored.forEach((r) =>
+          console.log(`Restored ${r.clients} client(s) on ${r.haulers} hauler(s) for ${r.slfName || r.slfGenerator}.`),
+        );
+      },
+    ],
+    [
       "cell occupancy provenance backfill",
       async () => {
         const { backfillCellOccupancy } = require("./utils/backfillCellOccupancy");

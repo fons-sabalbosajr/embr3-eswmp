@@ -161,3 +161,161 @@ test("nothing is written when no submission carries a roster, or on a dry run", 
     stub.restore();
   }
 });
+
+// ── restoreWipedHaulerClients ────────────────────────────────────────────────
+//
+// PWS got its 141 haulers back with no clients: the restored copy kept them only
+// in places the portal does not read. The client step refills each client-less
+// hauler from the union of every roster copy, then from the trips.
+
+const { restoreWipedHaulerClients } = require("../utils/restoreWipedBaselineHaulers");
+const dataSlfRoutes = require("../routes/dataSLF");
+
+function stubClientModel({ facilities, union, trips = [], containers }) {
+  const original = {
+    aggregate: DataSLF.aggregate,
+    find: DataSLF.find,
+    updateOne: DataSLF.updateOne,
+    union: dataSlfRoutes.getAuthoritativeHaulersForEntry,
+  };
+  const writes = [];
+  let tripReads = 0;
+  DataSLF.aggregate = (pipeline) => ({
+    option: () => {
+      const first = pipeline[0].$match;
+      if (first["trucks.0"]) {
+        tripReads += 1;
+        return Promise.resolve(trips);
+      }
+      const gated = pipeline.some((stage) => stage.$match && "clientRows" in stage.$match);
+      return Promise.resolve(gated ? facilities.filter((f) => f.clientRows === 0) : facilities);
+    },
+  });
+  DataSLF.find = () => {
+    const chain = { setOptions: () => chain, select: () => chain, lean: () => Promise.resolve(containers) };
+    return chain;
+  };
+  DataSLF.updateOne = (filter, update) => ({
+    setOptions: () => {
+      writes.push({ filter, update });
+      return Promise.resolve({ modifiedCount: 1 });
+    },
+  });
+  dataSlfRoutes.getAuthoritativeHaulersForEntry = async () => union;
+  return {
+    writes,
+    tripReads: () => tripReads,
+    restore: () => {
+      Object.assign(DataSLF, { aggregate: original.aggregate, find: original.find, updateOne: original.updateOne });
+      dataSlfRoutes.getAuthoritativeHaulersForEntry = original.union;
+    },
+  };
+}
+
+const stamp = new Date("2026-12-08T00:00:00Z");
+
+test("client-less haulers get their clients back from the roster copies, into privateSectorClients", async () => {
+  const stub = stubClientModel({
+    facilities: [{ _id: "pws", slfName: "Prime Waste Solution", containerIds: ["c1"], clientRows: 0 }],
+    union: [
+      // Held on a vehicle's selectedClients in one copy and as a bare string in another.
+      { haulerName: "PWS Hauler", clients: [{ clientName: "Client A", clientType: "Private" }, "Client B", "client a"] },
+    ],
+    containers: [
+      { _id: "c1", updatedAt: stamp, accreditedHaulers: [{ haulerName: "PWS  hauler", vehicles: [{ plateNumber: "ABC1234" }], privateSectorClients: [] }] },
+    ],
+  });
+  try {
+    const restored = await restoreWipedHaulerClients();
+    assert.deepEqual(restored.map((r) => [r.slfName, r.haulers, r.clients]), [["Prime Waste Solution", 1, 2]]);
+    assert.equal(stub.writes.length, 1);
+    // Written only if the container is unchanged since it was read.
+    assert.deepEqual(stub.writes[0].filter, { _id: "c1", updatedAt: stamp });
+    const [hauler] = stub.writes[0].update.$set.accreditedHaulers;
+    assert.deepEqual(hauler.privateSectorClients.map((c) => c.clientName), ["Client A", "Client B"]);
+    assert.equal(hauler.privateSectorClients[0].clientType, "Private");
+    assert.ok(!("clientType" in hauler.privateSectorClients[1]), "an unknown type stays unset, never undefined");
+    assert.deepEqual(hauler.vehicles, [{ plateNumber: "ABC1234" }], "the rest of the hauler is untouched");
+    assert.equal(stub.tripReads(), 0, "the trips are read only when the copies leave a hauler empty");
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a hauler no copy lists clients for is filled from the clients its trips recorded", async () => {
+  const stub = stubClientModel({
+    facilities: [{ _id: "pws", slfName: "Prime Waste Solution", containerIds: ["c1"], clientRows: 0 }],
+    union: [{ haulerName: "PWS Hauler", clients: [] }],
+    trips: [{ haulerName: "PWS Hauler", client: { clientName: "Served Client", clientType: "LGU" } }],
+    containers: [{ _id: "c1", updatedAt: stamp, accreditedHaulers: [{ haulerName: "PWS Hauler" }] }],
+  });
+  try {
+    const restored = await restoreWipedHaulerClients();
+    assert.equal(restored[0].clients, 1);
+    assert.deepEqual(
+      stub.writes[0].update.$set.accreditedHaulers[0].privateSectorClients.map((c) => c.clientName),
+      ["Served Client"],
+    );
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a facility where any hauler still has clients is left alone, unless targeted", async () => {
+  const containers = [
+    {
+      _id: "c1",
+      updatedAt: stamp,
+      accreditedHaulers: [
+        { haulerName: "Kept", privateSectorClients: [{ clientName: "Mine" }] },
+        { haulerName: "Empty", privateSectorClients: [] },
+      ],
+    },
+  ];
+  const facilities = [{ _id: "x", slfName: "Other SLF", containerIds: ["c1"], clientRows: 1 }];
+  const union = [
+    { haulerName: "Kept", clients: [{ clientName: "Old client the operator removed" }] },
+    { haulerName: "Empty", clients: [{ clientName: "Client Z" }] },
+  ];
+
+  let stub = stubClientModel({ facilities, union, containers });
+  try {
+    assert.deepEqual(await restoreWipedHaulerClients(), []);
+    assert.equal(stub.writes.length, 0);
+  } finally {
+    stub.restore();
+  }
+
+  stub = stubClientModel({ facilities, union, containers });
+  try {
+    const restored = await restoreWipedHaulerClients({ slfGenerator: "x" });
+    assert.equal(restored[0].haulers, 1);
+    const [kept, filled] = stub.writes[0].update.$set.accreditedHaulers;
+    assert.deepEqual(kept.privateSectorClients, [{ clientName: "Mine" }], "a hauler with clients is never changed");
+    assert.deepEqual(filled.privateSectorClients.map((c) => c.clientName), ["Client Z"]);
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a dry run reports without writing", async () => {
+  const stub = stubClientModel({
+    facilities: [{ _id: "pws", slfName: "Prime Waste Solution", containerIds: ["c1"], clientRows: 0 }],
+    union: [{ haulerName: "PWS Hauler", clients: ["Client A"] }],
+    containers: [{ _id: "c1", updatedAt: stamp, accreditedHaulers: [{ haulerName: "PWS Hauler" }] }],
+  });
+  try {
+    const preview = await restoreWipedHaulerClients({ apply: false });
+    assert.equal(preview.length, 1);
+    assert.equal(stub.writes.length, 0);
+  } finally {
+    stub.restore();
+  }
+});
+
+test("the client step runs at startup, after the roster restore", () => {
+  const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const roster = server.indexOf("restoreWipedBaselineHaulers()");
+  const clients = server.indexOf("restoreWipedHaulerClients()");
+  assert.ok(roster > -1 && clients > roster);
+});

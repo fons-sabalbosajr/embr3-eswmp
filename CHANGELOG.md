@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.3] — 2026-12-08
+
+### Fixed — hauler clients missing from the SLF Portal (Pampanga PWS)
+- **Clients are restored.** 1.13.2 brought PWS's accredited haulers back from
+  a submission copy that held their clients only where the portal does not
+  look (on vehicles, or in the legacy `clients` list), so the portal showed
+  every hauler with no clients. On the next server start, every facility whose
+  haulers show not a single client gets each such hauler's clients rebuilt from
+  the union of all its roster copies, and, for a hauler still empty, from the
+  clients its own trips recorded. A facility where any hauler still shows a
+  client is left alone. Each restore is logged
+  (`baseline.haulers.clients_restored`).
+- `npm run repair:baseline-haulers` now previews both steps, and
+  `-- --slf="<SLF name>" --apply` fills one facility's client-less haulers
+  even when some of its haulers still have clients.
+
 ## [1.13.2] — 2026-12-08
 
 ### Fixed — accredited haulers missing from the SLF Portal (Pampanga PWS)
