@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.2] — 2026-12-08
+
+### Fixed — accredited haulers missing from the SLF Portal (Pampanga PWS)
+- **The roster is restored.** Saving Baseline Data → Edit Baseline wrote the
+  admin row's hauler list onto every baseline container the portal reads.
+  Where that row carried no haulers, the save emptied the portal's roster. On
+  the next server start, every facility whose containers all lost their roster
+  gets it back from the newest submission copy (vehicles and clients included).
+  Each restore is logged (`baseline.haulers.restored`). Preview or re-run by
+  hand with `npm run repair:baseline-haulers` (dry run; add `-- --apply`).
+- **It cannot happen again from Edit Baseline.** The modal sends the hauler
+  list only when the admin changed it, and the server never writes an empty
+  hauler list or empty cell entries over saved ones (logged as
+  `baseline.admin-update.array_wipe_prevented`).
+
 ## [1.13.1] — 2026-12-04
 
 ### Changed

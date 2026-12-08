@@ -125,6 +125,14 @@ function toSavedCellEntry(entry, unit) {
  * The cell renames to send, one per cell. Throws when two rows of the same cell
  * were given different names.
  */
+// The hauler rows as they are saved: the editor's row keys removed.
+function serializeHaulers(rows) {
+  return (rows || []).map(({ key, vehicles, ...rest }) => ({
+    ...rest,
+    vehicles: (vehicles || []).map(({ key: vk, ...vrest }) => vrest),
+  }));
+}
+
 function collectCellRenames(rows) {
   const byIndex = new Map();
   rows.filter(isCellRenamed).forEach((row) => {
@@ -466,6 +474,11 @@ export default function BaselineData({
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
   const [haulers, setHaulers] = useState([]);
+  // The hauler list as the modal opened it (serialized). The roster is sent only
+  // when the admin changed it: the save writes onto every baseline container the
+  // SLF Portal reads, and this list comes from the admin row, which can be an
+  // older or empty copy — resending it unchanged replaced the portal's roster.
+  const loadedHaulersRef = useRef("");
   const [activeCells, setActiveCells] = useState([]);
   const [closedCells, setClosedCells] = useState([]);
   // Actual vs dummy baseline view (dummy tab is developer-only).
@@ -614,26 +627,26 @@ export default function BaselineData({
         unit: normalizeUnit(c.unit || baselineUnit),
       })),
     );
-    setHaulers(
-      // Spread first so each hauler's private-sector clients and each vehicle's
-      // selected clients survive the save — the editor does not expose them, and
-      // rebuilding the objects from the visible fields alone wiped them.
-      (record.accreditedHaulers || []).map((h, i) => ({
-        ...h,
-        key: `h_${i}`,
-        haulerName: h.haulerName || "",
-        numberOfTrucks: h.numberOfTrucks ?? 0,
-        officeAddress: h.officeAddress || "",
-        vehicles: (h.vehicles || []).map((v, j) => ({
-          ...v,
-          key: `v_${i}_${j}`,
-          plateNumber: v.plateNumber || "",
-          vehicleType: v.vehicleType || "",
-          capacity: v.capacity ?? 0,
-          capacityUnit: v.capacityUnit || "m³",
-        })),
+    // Spread first so each hauler's private-sector clients and each vehicle's
+    // selected clients survive the save — the editor does not expose them, and
+    // rebuilding the objects from the visible fields alone wiped them.
+    const haulerRows = (record.accreditedHaulers || []).map((h, i) => ({
+      ...h,
+      key: `h_${i}`,
+      haulerName: h.haulerName || "",
+      numberOfTrucks: h.numberOfTrucks ?? 0,
+      officeAddress: h.officeAddress || "",
+      vehicles: (h.vehicles || []).map((v, j) => ({
+        ...v,
+        key: `v_${i}_${j}`,
+        plateNumber: v.plateNumber || "",
+        vehicleType: v.vehicleType || "",
+        capacity: v.capacity ?? 0,
+        capacityUnit: v.capacityUnit || "m³",
       })),
-    );
+    }));
+    setHaulers(haulerRows);
+    loadedHaulersRef.current = JSON.stringify(serializeHaulers(haulerRows));
     setEditOpen(true);
   };
 
@@ -711,12 +724,12 @@ export default function BaselineData({
         closedCellEntries: closedCells.map((c) =>
           toSavedCellEntry(c, normalizeUnit(c.unit || baselineUnit)),
         ),
-        accreditedHaulers: haulers.map(({ key, vehicles, ...rest }) => ({
-          ...rest,
-          vehicles: (vehicles || []).map(({ key: vk, ...vrest }) => vrest),
-        })),
         cellRenames: cellRenames.map(({ cellIndex, name }) => ({ cellIndex, name })),
       };
+      const editedHaulers = serializeHaulers(haulers);
+      if (JSON.stringify(editedHaulers) !== loadedHaulersRef.current) {
+        payload.accreditedHaulers = editedHaulers;
+      }
       const { data: result } = await api.put(`/data-slf/baselines/${editRecord._id}`, payload);
       // Apply what was saved to the row straight away. The View modal and the
       // expanded row read this list, so they show the edit at once instead of

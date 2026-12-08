@@ -4317,8 +4317,22 @@ router.put("/baselines/:id", async (req, res) => {
 
     // Same hauler shape the portal save stores — clients and per-vehicle client
     // selections included, so an admin edit cannot strip them.
-    if (req.body.accreditedHaulers !== undefined) {
+    //
+    // An EMPTY list is never written. The write set below is every live container
+    // the SLF Portal reads its roster from, and the list the modal sends comes from
+    // the admin row — which can be a submission that carries no roster at all. An
+    // edit to a volume or a cell name then wrote `[]` over every container and the
+    // portal lost its accredited haulers (Pampanga PWS). Same rule as
+    // PARTIAL_UPDATE_PROTECTED_ARRAYS: a partial edit cannot wipe a saved array.
+    if (Array.isArray(req.body.accreditedHaulers) && req.body.accreditedHaulers.length > 0) {
       updateFields.accreditedHaulers = sanitizeAccreditedHaulers(req.body.accreditedHaulers, fallbackUnit);
+    } else if (req.body.accreditedHaulers !== undefined) {
+      writeLog("warn", "baseline.admin-update.array_wipe_prevented", {
+        message: `Ignored an empty accredited-hauler list in an admin baseline edit for ${entry.slfName || entry._id} to preserve the saved roster`,
+        user: actor,
+        ip: req.ip,
+        meta: { entryId: String(entry._id), skipped: ["accreditedHaulers"] },
+      });
     }
 
     // Cell entries follow the unit the admin declared for each cell — the same
@@ -4352,6 +4366,9 @@ router.put("/baselines/:id", async (req, res) => {
     for (const [field, closed] of [["activeCellEntries", false], ["closedCellEntries", true]]) {
       if (req.body[field] === undefined) continue;
       const rows = Array.isArray(req.body[field]) ? req.body[field] : [];
+      // Same guard as the roster above: an empty list from the admin row must not
+      // blank the cell entries the portal's containers hold.
+      if (!rows.length) continue;
       updateFields[field] = unitFacility
         ? prepareBaselineCellEntriesForSave(rows, unitFacility, { closed, actor })
         : rows;

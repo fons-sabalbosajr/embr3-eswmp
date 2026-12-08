@@ -293,6 +293,16 @@ async function runStartupMaintenance() {
     ["Bataan SLF merge", () => require("./utils/mergeBataanSlf").mergeBataanSlf()],
     ["dummy cell backfill", () => require("./utils/dummyCells").backfillDummyCells()],
     [
+      "baseline hauler roster restore",
+      async () => {
+        const { restoreWipedBaselineHaulers } = require("./utils/restoreWipedBaselineHaulers");
+        const restored = await restoreWipedBaselineHaulers();
+        restored.forEach((r) =>
+          console.log(`Restored ${r.haulers} accredited hauler(s) for ${r.slfName || r.slfGenerator}.`),
+        );
+      },
+    ],
+    [
       "cell occupancy provenance backfill",
       async () => {
         const { backfillCellOccupancy } = require("./utils/backfillCellOccupancy");
