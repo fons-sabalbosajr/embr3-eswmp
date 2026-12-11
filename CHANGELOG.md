@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.5] — 2026-12-11
+
+### Fixed — "Resubmission Failed: capacityUnit `TONS` is not a valid enum value" (PWS)
+- **A unit written in capitals no longer blocks a submission.** The hauler
+  roster cleanup added in 1.13.4 used a unit normalizer that only rewrote
+  `m3`, so a vehicle capacity unit stored as `TONS` reached the database as is
+  and was refused. The roster now uses the same strict normalizer as the
+  trucks: anything with "ton" becomes `tons`, other unit text becomes `m³`.
+  This applies to every portal account, on submit and resubmit, and to
+  baseline saves.
+- **The cell organizers store only valid units.** The manual and the bulk
+  (file) organizer write a truck's capacity unit directly, past the schema
+  check, so a unit from Excel was stored exactly as typed. Both now store
+  `tons` or `m³`.
+- **Units already stored wrongly are repaired at startup** (new step "volume
+  unit repair", `server/utils/repairVolumeUnits.js`). It covers every unit
+  field of a submission (trucks, vehicles, haulers, cell entries and the
+  record's own unit fields), changes only invalid values, and leaves
+  `updatedAt` alone. Each repair is logged in App Logs (`data.units.repaired`).
+
 ## [1.13.4] — 2026-12-11
 
 ### Fixed — "Server error" when submitting from the SLF Portal (PWS)

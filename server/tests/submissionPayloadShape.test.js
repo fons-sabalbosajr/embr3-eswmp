@@ -120,3 +120,36 @@ test("the submit and resubmit routes answer a schema refusal as 400, other failu
     assert.doesNotMatch(block, /message: "Server error"/, `${name}: no bare "Server error"`);
   }
 });
+
+// PWS resubmit, 2026-12-11: "capacityUnit: `TONS` is not a valid enum value"
+// (four times, one per hauler). The roster cleanup used the loose normalizer,
+// which only rewrites "m3", so an upper-case unit from Excel or the cell
+// organizer reached the schema as-is.
+test("REGRESSION — upper-case or loose units in the roster and trucks are saved as enum values", () => {
+  const entry = payload();
+  entry.baselineUnit = "TONS";
+  entry.accreditedHaulers[0].capacityUnit = "TONS";
+  entry.accreditedHaulers[0].vehicles[0].capacityUnit = "TONS";
+  entry.accreditedHaulers.push({ haulerName: "Second", privateSectorClients: [{ clientName: "C" }], vehicles: [{ plateNumber: "X1", capacityUnit: "Tons" }, { plateNumber: "X2", capacityUnit: "M3" }] });
+  entry.accreditedHaulers.push({ haulerName: "Legacy", capacityUnit: "cu. m", privateSectorClients: [{ clientName: "D" }] });
+  entry.trucks[0].truckCapacityUnit = "TONS";
+  entry.trucks[0].vehicles[0].capacityUnit = "TONS";
+
+  const raw = quiet(() => new DataSLF(sanitizeSubmissionEntry(payload(), [])).validateSync());
+  assert.equal(raw, undefined, "control: the base payload is accepted");
+
+  const cleaned = sanitizeSubmissionEntry(entry, []);
+  const error = quiet(() => new DataSLF(cleaned).validateSync());
+  assert.equal(error, undefined, error && describeSchemaRefusal(error));
+  const units = cleaned.accreditedHaulers.flatMap((h) => [h.capacityUnit, ...h.vehicles.map((v) => v.capacityUnit)]);
+  for (const u of units) assert.ok(["tons", "m³"].includes(u), `unit ${u}`);
+  assert.equal(cleaned.accreditedHaulers[0].vehicles[0].capacityUnit, "tons");
+  assert.equal(cleaned.accreditedHaulers[1].vehicles[1].capacityUnit, "m³");
+  assert.equal(cleaned.trucks[0].vehicles[0].capacityUnit, "tons");
+});
+
+test("the cell organizers store only enum units (they write with $set, past the schema)", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "routes", "dataSLF.js"), "utf8");
+  assert.doesNotMatch(source, /String\((?:u|capacityUnit)\)\.trim\(\)\.replace\("m3", "m³"\)/, "no loose unit write left");
+  assert.match(source, /const normCapUnit = \(u\) => \(u && String\(u\)\.trim\(\) \? normalizeVolumeUnit\(/);
+});

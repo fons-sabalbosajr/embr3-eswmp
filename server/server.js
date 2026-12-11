@@ -293,6 +293,14 @@ async function runStartupMaintenance() {
     ["Bataan SLF merge", () => require("./utils/mergeBataanSlf").mergeBataanSlf()],
     ["dummy cell backfill", () => require("./utils/dummyCells").backfillDummyCells()],
     [
+      "volume unit repair",
+      async () => {
+        const { repairVolumeUnits } = require("./utils/repairVolumeUnits");
+        const changed = await repairVolumeUnits();
+        for (const [path, n] of Object.entries(changed)) console.log(`Repaired volume units at ${path} in ${n} record(s).`);
+      },
+    ],
+    [
       "baseline hauler roster restore",
       async () => {
         const { restoreWipedBaselineHaulers } = require("./utils/restoreWipedBaselineHaulers");

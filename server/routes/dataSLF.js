@@ -2437,7 +2437,9 @@ function sanitizeVehicle(vehicle, fallbackUnit = "m³") {
       vehicle.capacity == null || Number.isNaN(Number(vehicle.capacity))
         ? null
         : Number(vehicle.capacity),
-    capacityUnit: normalizeUnit(vehicle.capacityUnit || vehicle.truckCapacityUnit || fallbackUnit),
+    // The strict normalizer: the schema enum is lower-case ("tons", "m³"), and a
+    // unit stored as "TONS" (Excel, organizer) must not make the save fail.
+    capacityUnit: normalizeVolumeUnit(vehicle.capacityUnit || vehicle.truckCapacityUnit || fallbackUnit, fallbackUnit),
     selectedClients: Array.isArray(vehicle.selectedClients)
       ? vehicle.selectedClients.map(sanitizeClient).filter(Boolean)
       : [],
@@ -2458,7 +2460,7 @@ function sanitizeAccreditedHaulers(haulers = [], fallbackUnit = "m³") {
       plateNumber: primaryVehicle.plateNumber || "",
       vehicleType: primaryVehicle.vehicleType || "",
       capacity: primaryVehicle.capacity ?? null,
-      capacityUnit: normalizeUnit(primaryVehicle.capacityUnit || fallbackUnit),
+      capacityUnit: normalizeVolumeUnit(primaryVehicle.capacityUnit || fallbackUnit, fallbackUnit),
       vehicles,
       privateSectorClients: Array.isArray(hauler?.privateSectorClients)
         ? hauler.privateSectorClients.map(sanitizeClient).filter(Boolean)
@@ -7813,7 +7815,8 @@ router.patch("/:id/portal-cell-assignments", async (req, res) => {
     // (a historical truck that already has a cell but no capacity) must NOT clear
     // the existing cell — cell fields are only written when a cell is supplied.
     const isPositiveCap = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
-    const normCapUnit = (u) => (u ? String(u).trim().replace("m3", "m³") : null);
+    // Written with $set (no schema validation), so it must already be an enum value.
+    const normCapUnit = (u) => (u && String(u).trim() ? normalizeVolumeUnit(String(u).trim()) : null);
 
     const movements = [];
     list.forEach((assignment) => {
@@ -8355,7 +8358,8 @@ router.post("/portal-cell-assignments/bulk", async (req, res) => {
         // database state (and a bulk-organized submission is no longer left
         // blocked by a capacity the file already supplied).
         if (capacity != null) {
-          const unit = capacityUnit ? String(capacityUnit).trim().replace("m3", "m³") : null;
+          // $set skips the schema enum: store only a valid unit ("TONS" → "tons").
+          const unit = capacityUnit && String(capacityUnit).trim() ? normalizeVolumeUnit(String(capacityUnit).trim()) : null;
           if (Number.isInteger(vehicleIndex) && truck.vehicles?.[vehicleIndex]) {
             truck.vehicles[vehicleIndex].capacity = capacity;
             $set[`${truckPath}.vehicles.${vehicleIndex}.capacity`] = capacity;
