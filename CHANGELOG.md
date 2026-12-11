@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.4] — 2026-12-11
+
+### Fixed — "Server error" when submitting from the SLF Portal (PWS)
+- **The submission payload can no longer be refused by the database schema.**
+  A submission carries a copy of the hauler roster and each truck's selected
+  clients, and both were saved exactly as the browser sent them. A client held
+  as a bare name (in a hauler's legacy client list or on a vehicle), or a
+  capacity sent as text, made the whole document fail validation, and the
+  portal showed only "Server error". The roster copy now takes the same
+  cleaned shape the baseline save stores, and selected clients are normalized
+  to client records — for every portal account, on submit and on resubmit.
+  Clients held only in the legacy list are kept (moved to the main list).
+- **A failure now says why.** Data the database still refuses is answered as
+  a 400 naming the field; any other server failure shows its reason in the
+  portal instead of "Server error". Both are logged in App Logs
+  (`submission.create.error` / `submission.resubmit.error`).
+
 ## [1.13.3] — 2026-12-08
 
 ### Fixed — hauler clients missing from the SLF Portal (Pampanga PWS)

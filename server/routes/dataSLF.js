@@ -1178,6 +1178,18 @@ function isDatabaseTimeout(error) {
   return /timed out|timeout|buffering timed out/i.test(String(error.message || ""));
 }
 
+// Mongoose refusing the document's contents (a cast or validation failure).
+function isSchemaRefusal(error) {
+  return error?.name === "ValidationError" || error?.name === "CastError";
+}
+
+function describeSchemaRefusal(error) {
+  const details = error?.errors
+    ? Object.values(error.errors).map((e) => `${e.path}: ${e.message}`)
+    : [`${error?.path || "value"}: ${error?.message || "invalid"}`];
+  return `Some of the submitted data could not be saved — ${details.slice(0, 3).join(" | ")}${details.length > 3 ? ` (+${details.length - 3} more)` : ""}. Correct it and submit again; if you cannot find it, send this message to EMB.`;
+}
+
 const DB_TIMEOUT_MESSAGE =
   "The server took too long to check your account before submitting. Nothing was submitted and nothing was lost — please try again in a moment.";
 
@@ -1798,7 +1810,17 @@ function sanitizeSubmissionEntry(item, errors) {
     if (cleaned[field]) cleaned[field] = normalizeVolumeUnit(cleaned[field], fallbackUnit);
   });
   if (Array.isArray(cleaned.trucks)) {
-    cleaned.trucks = sanitizeTrucksForSave(cleaned.trucks, fallbackUnit, errors);
+    cleaned.trucks = sanitizeTrucksForSave(cleaned.trucks, fallbackUnit, errors).map(sanitizeTruckClients);
+  }
+  // The hauler roster a submission carries is a SNAPSHOT of the baseline roster,
+  // not the roster itself — and it reached `new DataSLF()` exactly as the browser
+  // sent it. One client stored as a bare name in `clients` or on a vehicle, one
+  // capacity sent as text, and Mongoose refused the whole document with a cast
+  // error that surfaced as a bare "Server error" (PWS, after its roster and
+  // clients were restored). The snapshot now takes the same whitelisted shape the
+  // baseline save stores, so its contents can never fail a submission.
+  if (Array.isArray(cleaned.accreditedHaulers)) {
+    cleaned.accreditedHaulers = sanitizeSubmissionRoster(cleaned.accreditedHaulers, fallbackUnit);
   }
   // Normalize cell-entry units (free-text wasteType is fine here)
   ["activeCellEntries", "closedCellEntries"].forEach((key) => {
@@ -1814,6 +1836,49 @@ function sanitizeSubmissionEntry(item, errors) {
     }
   });
   return cleaned;
+}
+
+// A selected client as the schema stores it: a bare name becomes an object, and a
+// client with no name is not a client.
+function sanitizeClientList(list) {
+  if (!Array.isArray(list)) return list;
+  return list
+    .map(sanitizeClient)
+    .filter((client) => client && client.clientName)
+    .map((client) => Object.fromEntries(Object.entries(client).filter(([, v]) => v !== undefined)));
+}
+
+function sanitizeTruckClients(truck) {
+  if (!truck || typeof truck !== "object") return truck;
+  const out = { ...truck };
+  if (Array.isArray(out.selectedClients)) out.selectedClients = sanitizeClientList(out.selectedClients);
+  if (Array.isArray(out.vehicles)) {
+    out.vehicles = out.vehicles.map((vehicle) =>
+      vehicle && typeof vehicle === "object" && Array.isArray(vehicle.selectedClients)
+        ? { ...vehicle, selectedClients: sanitizeClientList(vehicle.selectedClients) }
+        : vehicle,
+    );
+  }
+  return out;
+}
+
+// The roster snapshot in the baseline save's shape. A hauler whose clients sit
+// only in the legacy `clients` list keeps them (as privateSectorClients) — the
+// union read (getAuthoritativeHaulersForEntry) still sees them on this copy.
+function sanitizeSubmissionRoster(haulers, fallbackUnit) {
+  const withClients = haulers
+    .filter((hauler) => hauler && typeof hauler === "object")
+    .map((hauler) => {
+      const psc = Array.isArray(hauler.privateSectorClients) ? hauler.privateSectorClients : [];
+      const legacy = Array.isArray(hauler.clients) ? hauler.clients : [];
+      return { ...hauler, privateSectorClients: psc.length ? psc : legacy };
+    });
+  return sanitizeAccreditedHaulers(withClients, fallbackUnit)
+    .filter((hauler) => hauler.haulerName)
+    .map((hauler) => ({
+      ...hauler,
+      privateSectorClients: sanitizeClientList(hauler.privateSectorClients),
+    }));
 }
 
 const isMissingRequiredText = (value) =>
@@ -3189,6 +3254,11 @@ router.post("/", optionalAuth, requirePortalRule("can_submit_slf_data"), async (
     // Unexpected failure of a real submission — record it so it surfaces to admins
     // (App Logs + VERA notification bell) instead of failing silently for the user.
     logSlfCrudError(req, "submission.create.error", error, { submittedBy: req.body?.submittedBy });
+    // Data the schema refuses is the operator's to fix, not a server fault: say
+    // which field, as a 400, instead of a bare "Server error".
+    if (isSchemaRefusal(error)) {
+      return res.status(400).json({ message: describeSchemaRefusal(error), code: "INVALID_SUBMISSION_DATA" });
+    }
     if (isDatabaseTimeout(error)) {
       writeLog("error", "submission.db_timeout", {
         message: `Submission timed out at stage "${error.slowStage || "unknown"}"`,
@@ -3198,7 +3268,13 @@ router.post("/", optionalAuth, requirePortalRule("can_submit_slf_data"), async (
       });
       return res.status(503).json({ message: DB_TIMEOUT_MESSAGE, code: "DB_TIMEOUT" });
     }
-    res.status(500).json({ message: "Server error", error: error.message });
+    // The portal shows `message`. "Server error" alone told the operator — and
+    // EMB, from their report — nothing; the reason makes the next failure
+    // identify itself.
+    res.status(500).json({
+      message: `The server could not complete this submission: ${error.message || "unknown error"}. Please try again; if it keeps failing, send this message to EMB.`,
+      error: error.message,
+    });
   }
 });
 
@@ -3236,7 +3312,13 @@ router.put("/:id", optionalAuth, requirePortalRule("can_edit_submitted_data"), a
       });
     }
     logSlfCrudError(req, "submission.resubmit.error", error, { id: req.params.id });
-    res.status(500).json({ message: "Server error", error: error.message });
+    if (isSchemaRefusal(error)) {
+      return res.status(400).json({ message: describeSchemaRefusal(error), code: "INVALID_SUBMISSION_DATA" });
+    }
+    res.status(500).json({
+      message: `The server could not save this resubmission: ${error.message || "unknown error"}. Please try again; if it keeps failing, send this message to EMB.`,
+      error: error.message,
+    });
   }
 });
 
@@ -11337,3 +11419,6 @@ module.exports.assertNoUnresolvedRevert = assertNoUnresolvedRevert;
 // Exposed so the submit-gate benchmark times the REAL declared-capacity read
 // instead of a mirror of it that can go stale.
 module.exports.readDeclaredCapacityMap = readDeclaredCapacityMap;
+// Exposed so the submission-shape tests can check the refusal wording.
+module.exports.isSchemaRefusal = isSchemaRefusal;
+module.exports.describeSchemaRefusal = describeSchemaRefusal;

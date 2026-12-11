@@ -4,7 +4,7 @@
 
 A web-based **Sanitary Landfill (SLF) monitoring system** for the **Environmental Management Bureau (EMB) Region III**. It combines a public-facing **SLF Generators Portal** for disposal reporting with an **Admin dashboard** for review, monitoring, and oversight.
 
-> Version 1.13.3
+> Version 1.13.4
 
 [![CI](https://github.com/fons-sabalbosajr/embr3-eswmp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fons-sabalbosajr/embr3-eswmp/actions/workflows/ci.yml)
 
