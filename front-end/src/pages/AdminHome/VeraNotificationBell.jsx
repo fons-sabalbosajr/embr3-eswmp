@@ -10,6 +10,7 @@ import dayjs from "dayjs";
 import VeraFlameIcon from "../../components/VeraFlameIcon";
 import api from "../../api";
 import secureStorage from "../../utils/secureStorage";
+import { openEswmpVera } from "../../components/VeraPlugin/openEswmpVera.js";
 
 const { Text } = Typography;
 
@@ -78,7 +79,7 @@ export default function VeraNotificationBell({ isDark, userId }) {
   const onItemClick = (n) => {
     // Universal action: open VERA so the admin can ask about the finding. The
     // message text also names the exact destination (e.g. LGUs Served → Reconcile).
-    window.dispatchEvent(new CustomEvent("vera:open"));
+    openEswmpVera();
     setOpen(false);
   };
 
@@ -138,7 +139,7 @@ export default function VeraNotificationBell({ isDark, userId }) {
         )}
       </div>
       <div style={{ padding: 10, borderTop: isDark ? "1px solid #303030" : "1px solid #f0f0f0", textAlign: "center" }}>
-        <Button type="link" block onClick={() => { window.dispatchEvent(new CustomEvent("vera:open")); setOpen(false); }}>
+        <Button type="link" block onClick={() => { openEswmpVera(); setOpen(false); }}>
           Ask VERA about these
         </Button>
       </div>

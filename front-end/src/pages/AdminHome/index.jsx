@@ -93,7 +93,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import AccountSettings from "../admin/AccountSettings";
 import AdminTipCard from "../admin/AdminTipCard";
-import VeraChat from "../SLFPortal/Vera/VeraChat";
+import EswmpVera from "../../components/VeraPlugin/EswmpVera";
 import VeraOnboarding from "../../components/VeraOnboarding";
 import VeraNotificationBell from "./VeraNotificationBell";
 import ProfilePhotoEditor, { ProfileAvatar } from "../../components/ProfilePhotoEditor";
@@ -466,20 +466,6 @@ export default function AdminHome() {
     setNotifications((prev) => [realtimeItem, ...prev].slice(0, 10));
     setUnreadCount((prev) => prev + 1);
   }, [fetchNotifications]);
-
-  // VERA contextual runtime nudge: a gentle, non-intrusive status heads-up when
-  // there are unread notifications. VeraChat throttles it to once per session.
-  useEffect(() => {
-    if (unreadCount > 0) {
-      window.dispatchEvent(new CustomEvent("vera:nudge", {
-        detail: {
-          id: "admin_unread",
-          text: `You have ${unreadCount} new notification${unreadCount === 1 ? "" : "s"}. Would you like help reviewing them?`,
-          cta: true,
-        },
-      }));
-    }
-  }, [unreadCount]);
 
   const senderName = (sender) => {
     if (!sender) return "Unknown User";
@@ -1395,9 +1381,10 @@ export default function AdminHome() {
         </Layout>
       </Layout>
 
-      {/* VERA — Admin assistant (role-gated to admin KB by the backend; developer
-          topics are refused). Ticket actions hidden on the admin side. */}
-      <VeraChat activeMenu={activeMenu} isMobile={isMobile} hideTicketActions theme={isDark ? "dark" : "light"} />
+      {/* VERA — the central VERA (embr3-onlinesystems.cloud) through the VERA
+          plugin. VERA decides what this user may be told from the role the
+          sign-in token carries (server/routes/veraPluginRoutes.js). */}
+      <EswmpVera variant="admin" userId={user?._id || user?.id} theme={isDark ? "dark" : "light"} />
       <VeraOnboarding portal="admin" userId={user?.email || user?.id || user?._id} />
 
       <Modal

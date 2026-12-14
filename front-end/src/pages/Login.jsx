@@ -9,7 +9,7 @@ import AuthBrandLogos from "../components/AuthBrandLogos";
 import bgEmb from "../assets/bgemb.webp";
 import "./Auth.css";
 import { AuthHolidayDecor } from "../components/holiday/HolidayDecor";
-import VeraAuthAssistant from "../components/VeraAuthAssistant";
+import EswmpVera from "../components/VeraPlugin/EswmpVera";
 
 const { Title, Text } = Typography;
 
@@ -104,7 +104,7 @@ export default function Login() {
       </div>
 
       <div className="auth-page-footer">&copy; 2026 EMBR3 &mdash; Environmental Management Bureau Region III</div>
-      <VeraAuthAssistant page="admin-login" />
+      <EswmpVera variant="public" side="admin" />
     </div>
   );
 }

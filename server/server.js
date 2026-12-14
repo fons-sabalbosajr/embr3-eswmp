@@ -48,8 +48,12 @@ const uploadRoutes = require("./routes/upload");
 const messageRoutes = require("./routes/messages");
 const automationAgentRoutes = require("./routes/automationAgent");
 const veraRoutes = require("./routes/vera");
+const veraHealth = require("./vera-plugin/veraHealth.cjs");
 
 const app = express();
+// Counts requests, 5xx errors and route timings for the central VERA's System Monitoring
+// (GET /api/vera-plugin/health). First, so every request is counted.
+app.use(veraHealth.veraHealthCollector());
 const server = http.createServer(app);
 const REQUEST_TIMEOUT_MS = Number(process.env.REQUEST_TIMEOUT_MS || 30 * 60 * 1000);
 server.requestTimeout = REQUEST_TIMEOUT_MS;
@@ -355,7 +359,8 @@ connectMongo(MONGODB_URI, {
 // Readiness gate: without it, requests that arrive before the database is up
 // sit in Mongoose's command buffer until it times out (10s each), which looks
 // like a hang. Answer immediately and honestly instead.
-const MONGO_GATE_EXEMPT = /^\/api\/health/;
+// The central VERA's health check reports the database itself (ok: false while it is down).
+const MONGO_GATE_EXEMPT = /^\/api\/(health|vera-plugin\/health)/;
 app.use("/api", (req, res, next) => {
   if (isMongoReady() || MONGO_GATE_EXEMPT.test(req.originalUrl)) return next();
   res.status(503).json({
@@ -394,6 +399,9 @@ app.get("/api/health/email", async (req, res) => {
     res.status(500).json({ status: "error", message: err.message, user: process.env.EMAIL_USER || "(not set)" });
   }
 });
+// The central VERA (embr3-onlinesystems.cloud): sign-in token for VERA Chat, health for System
+// Monitoring, and whether VERA shows on the sign-in pages. Files from the VERA plugin.
+app.use("/api/vera-plugin", require("./routes/veraPluginRoutes"));
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/slf-generators", slfGeneratorRoutes);
 app.use("/api/data-slf", dataSLFRoutes);

@@ -202,7 +202,7 @@ const DEVELOPER_KNOWLEDGE_BASE = [
     question: "How are the APIs structured?",
     keywords: ["api", "apis", "endpoint", "endpoints", "routes", "rest", "http"],
     answer:
-      "APIs are Express routers mounted under /api (e.g. /api/auth, /api/portal-auth, /api/data-slf, /api/notifications, /api/vera, /api/settings). Admin and portal clients both send a Bearer JWT; requireAnyAuth verifies the signature, while adminOnly/developerOnly/requirePermission add role- and permission-scoping. VERA has /api/vera/chat, /api/vera/status, /api/vera/notifications, /api/vera/logs, and (developer-only) /api/vera/insights.",
+      "APIs are Express routers mounted under /api (e.g. /api/auth, /api/portal-auth, /api/data-slf, /api/notifications, /api/vera, /api/settings). Admin and portal clients both send a Bearer JWT; requireAnyAuth verifies the signature, while adminOnly/developerOnly/requirePermission add role- and permission-scoping. VERA's chat window is the central VERA (embr3-vera_ai plugin): /api/vera-plugin/token signs who the user is, /api/vera-plugin/health reports to VERA's System Monitoring, /api/vera-plugin/public-config says whether VERA shows on the sign-in pages. ESWMP's own /api/vera serves the in-page assessments (/api/vera/chat), /api/vera/notifications, /api/vera/onboarding, /api/vera/logs and (developer-only) /api/vera/insights and /api/vera/backlogs.",
     related: ["dev-auth", "dev-architecture"],
   },
   {

@@ -16,6 +16,9 @@ nul
 .env
 .env.*
 !.env.example
+# The front end's production build values (VITE_*) are compiled into the public
+# JavaScript bundle, so nothing in this file can be secret; the VPS build reads it.
+!front-end/.env.production
 
 # Credentials / keys — never commit
 *.pem

@@ -8,10 +8,10 @@ import {
 import {
   PORTAL_FEATURE_TOUR_VERSION,
   PORTAL_FEATURE_TOUR_STEPS,
-  PORTAL_FEATURE_TOUR_VERA_PROMPT,
 } from "../portalFeatureTour";
 import secureStorage from "../../../utils/secureStorage";
 import api from "../../../api";
+import { openEswmpVera } from "../../../components/VeraPlugin/openEswmpVera.js";
 import { Space, Button } from "antd";
 
 export default function usePortalTours({
@@ -155,20 +155,14 @@ export default function usePortalTours({
       });
   }, [featureTourOptOutKey, featureTourSeenKey]);
 
-  // Hand the user to VERA with the question already asked, so "tell me more"
-  // lands them in a conversation rather than an empty chat. Closing the tour
-  // first also marks it seen — they got the walkthrough, just conversationally.
-  const askVeraAboutFeature = useCallback(
-    (question) => {
-      markFeatureTourSeen();
-      window.dispatchEvent(
-        new CustomEvent("vera:open", {
-          detail: { ask: question || PORTAL_FEATURE_TOUR_VERA_PROMPT },
-        }),
-      );
-    },
-    [markFeatureTourSeen],
-  );
+  // Hand the user to VERA for "tell me more". Closing the tour first also marks
+  // it seen — they got the walkthrough, just conversationally. The central VERA
+  // (components/VeraPlugin) can't be handed a question, so each step shows its
+  // question as a "Try asking VERA" hint above the button and VERA opens ready for it.
+  const askVeraAboutFeature = useCallback(() => {
+    markFeatureTourSeen();
+    openEswmpVera();
+  }, [markFeatureTourSeen]);
 
   // `manual: true` = the user clicked "What's New Tour" themselves, which always
   // opens it. Only the AUTOMATIC opening honours the preference — a dismissal
@@ -330,12 +324,17 @@ export default function usePortalTours({
       description: (
         <div>
           <div style={{ marginBottom: 8 }}>{step.description}</div>
+          {step.ask && (
+            <div style={{ marginBottom: 6, fontSize: 12, opacity: 0.75 }}>
+              Try asking VERA: “{step.ask}”
+            </div>
+          )}
           <Space size={8} wrap>
             <Button
               size="small"
               type="link"
               style={{ padding: 0, height: "auto" }}
-              onClick={() => askVeraAboutFeature(step.ask)}
+              onClick={() => askVeraAboutFeature()}
             >
               Ask VERA about this →
             </Button>

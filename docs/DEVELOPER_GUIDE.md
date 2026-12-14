@@ -22,6 +22,7 @@
 13. [Coding Conventions](#coding-conventions)
 14. [Testing & CI/CD](#testing--cicd)
 15. [VERA Mark](#vera-mark)
+16. [VERA Chat (central VERA)](#vera-chat-central-vera)
 
 ---
 
@@ -461,6 +462,26 @@ The admin **Submissions → Remarks** column is derived on read, never stored:
 ## VERA Mark
 
 Every VERA icon goes through `components/VeraFlameIcon.jsx` (props `size`, `state`, `anime`, `animated`, `tile`, `theme`, `title`). Drive `state` from real work (`thinking` while a reply generates, `working` while a job runs) and return it to `idle` when the work ends. Full rules are in [VERA_MARK.md](VERA_MARK.md).
+
+---
+
+## VERA Chat (central VERA)
+
+VERA's chat window is the central VERA app (repo `embr3-vera_ai`), loaded as a plugin. Its setup guide
+is `integrations/vera-plugin/systems/eswmp/INSTALL.md` in that repo; the installer copies the files below.
+
+| File | Role |
+| --- | --- |
+| `server/vera-plugin/*.cjs`, `front-end/src/vera-plugin/*` | the plugin itself: copied unchanged, don't edit here |
+| `server/routes/veraPluginRoutes.js` | `GET /api/vera-plugin/token`, `/health`, `/public-config`; ESWMP's roles → VERA's |
+| `front-end/src/components/VeraPlugin/EswmpVera.jsx` | `<EswmpVera variant="portal" \| "admin" \| "public" />`, ESWMP's launcher |
+| `front-end/src/components/VeraPlugin/openEswmpVera.js` | open VERA from a button. Don't dispatch `vera:open`: the widget sends it |
+| `docs/vera-knowledge/*.md` | ESWMP's pages in VERA's library (`node server/scripts/exportVeraKnowledge.js` rewrites three) |
+
+These files come from the VERA repo: change them there (`integrations/vera-plugin/systems/eswmp/`) and run
+the installer again, or the next install overwrites the change. Env: `VERA_SIGNING_SECRET` (server, VPS
+only) and `VITE_VERA_CHAT_KEY` (`front-end/.env.production`, public). ESWMP's own `/api/vera` and AI
+settings still serve the in-page assessments, remarks, ticket triage, insights and onboarding.
 
 ---
 

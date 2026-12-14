@@ -294,7 +294,7 @@ const appSettingsSchema = new mongoose.Schema(
     veraDeveloperMode: { type: Boolean, default: true },
 
     // VERA on the sign-in pages (login, sign-up, forgot password), per side.
-    // Read by GET /vera/public-status; /vera/public-chat refuses a side that is off.
+    // Read by GET /vera-plugin/public-config; EswmpVera hides the central VERA on a side that is off.
     veraOnAdminLogin: { type: Boolean, default: true },
     veraOnPortalLogin: { type: Boolean, default: true },
 

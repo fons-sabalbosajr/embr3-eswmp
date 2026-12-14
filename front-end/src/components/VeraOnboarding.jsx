@@ -17,6 +17,7 @@ import VeraFlameIcon from "./VeraFlameIcon";
 import getOnboarding from "./veraOnboardingContent";
 import api from "../api";
 import secureStorage from "../utils/secureStorage";
+import { openEswmpVera } from "./VeraPlugin/openEswmpVera.js";
 
 const { Text, Paragraph } = Typography;
 
@@ -135,7 +136,7 @@ export default function VeraOnboarding({ portal = "slf", userId }) {
 
   const askVera = useCallback(() => {
     close();
-    window.dispatchEvent(new CustomEvent("vera:open"));
+    openEswmpVera();
   }, [close]);
 
   const slides = useMemo(() => {
