@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-14
+
 ### Changed — VERA's chat is now the central VERA
 - **Every VERA chat window comes from the central VERA app** (embr3-vera_ai,
   plugin v1.4.0): the SLF Portal, the admin app, and the sign-in, sign-up and
