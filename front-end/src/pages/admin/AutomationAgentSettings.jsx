@@ -51,9 +51,11 @@ const { Text, Paragraph } = Typography;
 // embr3-ucds: what state VERA is in and why, every model in the order the
 // router tries it with its live status and today's use, then the switches.
 //
-// One configuration drives VERA's chat, the automatic submission remarks, the
-// ticket triage and the read-only agent query. The browser never talks to a
-// model vendor and never sees a key — only a masked hint.
+// One configuration drives VERA's in-page assessments (uploads, hauler lists,
+// cells), the automatic submission remarks, the ticket triage and the read-only
+// agent query. VERA's chat is the central VERA (components/VeraPlugin), set up
+// in the VERA app, not here. The browser never talks to a model vendor and
+// never sees a key — only a masked hint.
 // ---------------------------------------------------------------------------
 
 // Model presets per provider. Any other model name can be typed.
@@ -346,7 +348,9 @@ export default function AutomationAgentSettings({ isDark }) {
         }
       >
         <Paragraph type="secondary" style={{ marginTop: 0 }}>
-          One configuration for VERA's chat (portal, admin and sign-in pages), automatic submission remarks and ticket triage.
+          One configuration for VERA's in-page assessments (uploads, hauler lists, disposal cells), automatic submission
+          remarks and ticket triage. VERA's chat window now comes from the central VERA app (models, keys and library are
+          set there); the two switches below only decide whether it appears on the sign-in pages.
           VERA is read-only: it explains and summarizes, and never changes a record.
         </Paragraph>
 
@@ -432,7 +436,7 @@ export default function AutomationAgentSettings({ isDark }) {
             <StatTile icon={<ThunderboltOutlined />} color="#d48806" title="Tokens today" value={compact((t.inputTokens || 0) + (t.outputTokens || 0))} note={`${compact(t.inputTokens)} in · ${compact(t.outputTokens)} out`} />
           </Col>
           <Col xs={12} md={8} xl={4}>
-            <StatTile icon={<MessageOutlined />} color="#13c2c2" title="Chat messages today" value={fmt(t.chatMessages)} note={`${fmt(t.fromLibrary)} from the help library`} />
+            <StatTile icon={<MessageOutlined />} color="#13c2c2" title="Assessments today" value={fmt(t.chatMessages)} note={`${fmt(t.fromLibrary)} from the help library`} />
           </Col>
           <Col xs={12} md={8} xl={4}>
             <StatTile
@@ -486,7 +490,7 @@ export default function AutomationAgentSettings({ isDark }) {
           <Divider orientation="left" style={{ marginTop: 0 }}>Availability</Divider>
           <Row gutter={24}>
             <Col xs={24} sm={8}>
-              <Form.Item name="enabled" label="AI model answers" valuePropName="checked" tooltip="Off: VERA still answers, from the built-in help library only. Nothing is sent to a provider.">
+              <Form.Item name="enabled" label="AI model answers" valuePropName="checked" tooltip="Off: the in-page assessments, remarks and ticket triage use the built-in help library only. Nothing is sent to a provider. The chat window (central VERA) isn't affected.">
                 <Switch checkedChildren="On" unCheckedChildren="Off" />
               </Form.Item>
             </Col>
@@ -495,7 +499,7 @@ export default function AutomationAgentSettings({ isDark }) {
                 name="veraOnAdminLogin"
                 label="VERA on the admin sign-in pages"
                 valuePropName="checked"
-                tooltip="Admin login, sign-up and forgot-password pages. Visitors there are not signed in; VERA only explains account recovery."
+                tooltip="Admin login, sign-up and forgot-password pages. Visitors there are not signed in, so the central VERA answers them as guests, from her library only."
               >
                 <Switch checkedChildren="Shown" unCheckedChildren="Hidden" />
               </Form.Item>
@@ -677,7 +681,7 @@ export default function AutomationAgentSettings({ isDark }) {
                         </Form.Item>
                       </Col>
                     </Row>
-                    <Form.Item name="systemInstruction" label="Agent system instruction" tooltip="For the read-only agent query and automatic remarks. VERA's chat has its own built-in rules.">
+                    <Form.Item name="systemInstruction" label="Agent system instruction" tooltip="For the read-only agent query and automatic remarks. VERA's chat follows the central VERA's own rules.">
                       <Input.TextArea rows={3} />
                     </Form.Item>
                     <Form.Item name="allowedFunctions" label="Allowed read-only functions" extra="None checked permits every read-only function.">

@@ -1,0 +1,139 @@
+/*!
+ * ESWMP ↔ VERA plugin · the "Ask VERA" launcher · plugin v1.4.0
+ * Copied into embr3-eswmp by integrations/vera-plugin/install.mjs (VERA repo). Edit it there.
+ *
+ * The launcher of ESWMP's former built-in chat (SLFPortal/Vera/VeraChat.css), unchanged in look: a pill
+ * inside a border beam with VERA's flame, bottom-right; on phones the flame alone in a round button.
+ * The bottom-right corner is a stack: this launcher (bottom 32) sits under the SLF Portal's Messages
+ * button (.slf-msg-fab, bottom 92, SLFPortal.css). EswmpVera.jsx sets the accent (--ev-accent) from antd.
+ *
+ * Sign-in pages (.eswmp-vera--public): below antd's modal layer (z-index 900 < 1000), because those
+ * pages open real modals; offsets clear .auth-page-footer (absolute on desktop, in the flow below 992px)
+ * and the iOS home indicator.
+ */
+.eswmp-vera {
+  --ev-accent: #1677ff;
+  --ev-surface: #ffffff;
+  --ev-ink: color-mix(in srgb, var(--ev-accent) 20%, #111827);
+  --ev-muted: color-mix(in srgb, var(--ev-accent) 22%, #5b6472);
+  --ev-line: color-mix(in srgb, var(--ev-accent) 22%, #d9e1e8);
+  --ev-shadow: 0 18px 48px color-mix(in srgb, var(--ev-accent) 18%, rgba(13, 43, 49, 0.12)), 0 2px 6px rgba(13, 43, 49, 0.06);
+  --ev-font: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  position: fixed;
+  z-index: 1000;
+  color-scheme: light;
+}
+
+.eswmp-vera[data-theme="dark"] {
+  --ev-surface: color-mix(in srgb, var(--ev-accent) 9%, #151922);
+  --ev-ink: color-mix(in srgb, var(--ev-accent) 10%, #e8edf3);
+  --ev-muted: color-mix(in srgb, var(--ev-accent) 22%, #9aa6b2);
+  --ev-line: color-mix(in srgb, var(--ev-accent) 28%, #202632);
+  --ev-shadow: 0 18px 48px rgba(0, 0, 0, 0.5), 0 0 0 1px color-mix(in srgb, var(--ev-accent) 18%, transparent);
+  color-scheme: dark;
+}
+
+/* The beam's box (border-beam) holds the launcher in the corner. */
+.eswmp-vera__dock {
+  position: fixed !important;
+  right: 32px;
+  bottom: 32px;
+  z-index: 1000;
+  border-radius: 999px;
+  transition: transform 0.18s ease;
+}
+
+.eswmp-vera__dock:hover {
+  transform: translateY(-2px);
+}
+
+.eswmp-vera__launcher {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 20px 6px 10px;
+  border: 1px solid var(--ev-line);
+  border-radius: 999px;
+  background: var(--ev-surface);
+  color: var(--ev-ink);
+  font-family: var(--ev-font);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--ev-shadow);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.eswmp-vera__launcher:hover {
+  border-color: var(--ev-accent);
+}
+
+.eswmp-vera__launcher:focus-visible {
+  outline: 2px solid var(--ev-accent);
+  outline-offset: 3px;
+}
+
+.eswmp-vera__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.eswmp-vera__label {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.eswmp-vera__sub {
+  font-size: 11.5px;
+  color: var(--ev-muted);
+}
+
+/* Sign-in pages. */
+.eswmp-vera--public {
+  z-index: 900;
+}
+
+.eswmp-vera--public .eswmp-vera__dock {
+  right: max(20px, env(safe-area-inset-right, 0px));
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 992px) {
+  .eswmp-vera--public .eswmp-vera__dock {
+    bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Phone: the flame alone, in a round button with the beam on its edge. */
+@media (max-width: 576px) {
+  .eswmp-vera__dock {
+    right: 20px;
+    bottom: 20px;
+    border-radius: 50%;
+  }
+  .eswmp-vera__launcher {
+    padding: 6px;
+    border-radius: 50%;
+  }
+  .eswmp-vera__text {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eswmp-vera__dock,
+  .eswmp-vera__launcher {
+    transition: none;
+  }
+  .eswmp-vera__dock:hover {
+    transform: none;
+  }
+}
+
+@media print {
+  .eswmp-vera {
+    display: none !important;
+  }
+}

@@ -8,7 +8,7 @@ import AuthBrandLogos from "../components/AuthBrandLogos";
 import bgEmb from "../assets/bgemb.webp";
 import "./Auth.css";
 import { AuthHolidayDecor } from "../components/holiday/HolidayDecor";
-import VeraAuthAssistant, { VeraAuthHelpLink } from "../components/VeraAuthAssistant";
+import EswmpVera from "../components/VeraPlugin/EswmpVera";
 
 const { Title, Text } = Typography;
 
@@ -178,11 +178,6 @@ export default function AdminForgotPassword() {
             <Text type="secondary" style={{ fontSize: 13 }}>Didn&#39;t receive the code? </Text>
             <Button type="link" style={{ padding: 0, color: "#2d5f8a", fontSize: 13 }} onClick={onResend} loading={resending} disabled={loading || resending}>Resend</Button>
           </div>
-          <div style={{ textAlign: "center", marginTop: 4 }}>
-            <VeraAuthHelpLink ask="The reset code never arrived. What should I check?">
-              Code still not arriving? Get help
-            </VeraAuthHelpLink>
-          </div>
           <div style={{ textAlign: "center", marginTop: 8 }}>
             <Button type="link" icon={<ArrowLeftOutlined />} style={{ color: "#1a3353" }} onClick={() => { setStep(1); setCode(["", "", "", "", "", ""]); }}>Change email</Button>
           </div>
@@ -238,7 +233,7 @@ export default function AdminForgotPassword() {
       </div>
 
       <div className="auth-page-footer">&copy; 2026 EMBR3 &mdash; Environmental Management Bureau Region III</div>
-      <VeraAuthAssistant page="admin-forgot-password" />
+      <EswmpVera variant="public" side="admin" />
     </div>
   );
 }

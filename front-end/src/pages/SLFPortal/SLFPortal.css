@@ -1374,7 +1374,7 @@
 
 /* ── Admin Messages floating button ──────────────────────────────────────────
    The second FAB in the portal. It shares the bottom-right corner with the VERA
-   launcher (Vera/VeraChat.css), so the two have to be read as one stack:
+   launcher (components/VeraPlugin/eswmpVera.css), so the two have to be read as one stack:
 
      desktop   VERA  bottom 32, 48px tall pill  →  occupies 32–80px
                Msgs  bottom 92, 48px tall pill  →  sits clear above it

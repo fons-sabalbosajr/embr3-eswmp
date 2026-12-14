@@ -3171,7 +3171,7 @@ export default function DashboardContent({ user, isDark, setActiveMenu, onOpenSu
           <Text type="secondary" style={{ fontSize: 12 }}>System overview, monitoring summaries, and current portal activity.</Text>
         </div>
         {loading && <Spin size="small" />}
-        {/* VERA assistant card — opens the shared VeraChat via the `vera:open` event. */}
+        {/* VERA assistant card — opens the central VERA (openEswmpVera). */}
         <VeraCard isDark={isDark} />
       </div>
      {dashboardTabSettings === null ? (

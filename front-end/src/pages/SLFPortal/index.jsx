@@ -25,7 +25,7 @@ import { connectSocket, disconnectSocket } from "../../utils/socket";
 import "./SLFPortal.css";
 import SLFPortalModals from "./SLFPortalModals";
 import PreviousNotificationsModal from "./PreviousNotificationsModal";
-import VeraChat from "./Vera/VeraChat";
+import EswmpVera from "../../components/VeraPlugin/EswmpVera";
 import VeraOnboarding from "../../components/VeraOnboarding";
 import DraftsScheduledPanel from "./DraftsScheduledPanel";
 import MyDocumentsPanel from "./MyDocumentsPanel";
@@ -457,7 +457,7 @@ export default function SLFPortal() {
     activeMenu, activeSlfId, activeSlfName, baselineDirtyRef, confirmDiscardBaseline,
     invalidateMenuCache, isDeveloperContext, isMenuDataFresh, isOnline, markMenuFetched, navigate,
     portalUser, setBaselineRefresh, setBaselineRemoteChanged, setPortalSettings, setSlfInfoRefresh,
-    setSubmissions, showError, submissions,
+    setSubmissions, showError,
   });
   late.fetchSubmissions = fetchSubmissions;
 
@@ -1434,28 +1434,16 @@ export default function SLFPortal() {
             the support drawer handlers. */}
         {/* `canViewVera === false` is a deliberate withdrawal of the assistant
             from this account (Developer Settings → Portal User Rules), so the
-            launcher goes with it — the server refuses /vera/chat for them either
-            way, and a button that only ever answers "not permitted" is worse
-            than no button. Undefined means "not configured" → the rule's default
-            (allowed), which is every account that was never touched. */}
+            launcher goes with it — the server refuses VERA's sign-in token
+            (/vera-plugin/token) and /vera/chat for them either way, and a button
+            that only ever answers "not permitted" is worse than no button.
+            Undefined means "not configured" → the rule's default (allowed),
+            which is every account that was never touched.
+            EswmpVera is the central VERA (embr3-onlinesystems.cloud), through the
+            VERA plugin; it shows only once VITE_VERA_CHAT_KEY is set. */}
         {portalUser?.portalAccess?.canViewVera !== false && (
           <>
-            <VeraChat
-              activeMenu={activeMenu}
-              isMobile={isMobile}
-              onOpenNewTicket={() => {
-                setSupportTab("new-ticket");
-                setSupportDrawerOpen(true);
-                if (supportTickets.length === 0) fetchSupportTickets();
-                markPortalNotificationsRead("support");
-              }}
-              onOpenMyTickets={() => {
-                setSupportTab("my-tickets");
-                setSupportDrawerOpen(true);
-                if (supportTickets.length === 0) fetchSupportTickets();
-                markPortalNotificationsRead("support");
-              }}
-            />
+            <EswmpVera variant="portal" userId={portalUser?._id || portalUser?.email} />
             <VeraOnboarding portal="slf" userId={portalUser?.email || portalUser?._id} />
           </>
         )}

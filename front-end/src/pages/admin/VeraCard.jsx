@@ -1,12 +1,13 @@
 // Dashboard VERA card — VERA presents rotating tips & reminders for admins, under
 // the VERA visual identity (animated blue→green flame). Reuses the tip rotation
 // pattern of the old Admin Tip card but framed as VERA guidance, and adds an
-// "Ask VERA" action that opens the already-mounted VeraChat via the `vera:open`
-// event (no duplicate chat instance).
+// "Ask VERA" action that opens the central VERA mounted by AdminHome
+// (components/VeraPlugin/EswmpVera.jsx).
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Typography, Button, Tooltip, Tag } from "antd";
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import VeraFlameIcon from "../../components/VeraFlameIcon";
+import { openEswmpVera } from "../../components/VeraPlugin/openEswmpVera.js";
 
 const { Text } = Typography;
 
@@ -69,7 +70,7 @@ function VeraCard({ isDark }) {
 
   const pause = () => { pausedRef.current = true; };
   const resume = () => { pausedRef.current = false; };
-  const openVera = () => window.dispatchEvent(new CustomEvent("vera:open"));
+  const openVera = () => openEswmpVera();
 
   const tip = VERA_TIPS[index];
 

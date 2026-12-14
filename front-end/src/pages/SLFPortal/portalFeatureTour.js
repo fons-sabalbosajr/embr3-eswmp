@@ -33,10 +33,10 @@ export const PORTAL_FEATURE_TOUR_TITLE = "What's new: step-by-step entries & cor
  * tour switches to it first). `menu` instead names a sidebar menu item to point
  * at — for a change that lives on another screen.
  *
- * `ask` is the question VERA is sent when the user chooses "Ask VERA" on that
- * step — phrased as a question about the process, not a command, because the
- * server's wantsPageData gate and the knowledge base both key off question
- * wording.
+ * `ask` is the question shown as "Try asking VERA: …" on that step; "Ask VERA"
+ * opens the central VERA (components/VeraPlugin), which can't be handed a
+ * question. Phrased as a question about the process, not a command, because
+ * VERA's knowledge library (the SLF Portal user guide) keys off question wording.
  */
 export const PORTAL_FEATURE_TOUR_STEPS = [
   {

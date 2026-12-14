@@ -170,7 +170,7 @@ test('"Don\'t show this again" means NEVER, not "not until the next release"', (
   // It still records the release too, so nothing reading the marker disagrees.
   const optOut = portal.slice(
     portal.indexOf("const optOutOfFeatureTour = useCallback("),
-    portal.indexOf("// Hand the user to VERA with the question already asked"),
+    portal.indexOf("// Hand the user to VERA for \"tell me more\""),
   );
   assert.match(optOut, /featureTourVersionSeen: PORTAL_FEATURE_TOUR_VERSION/);
 });
@@ -276,9 +276,12 @@ test("steps that live on another tab switch to it before anchoring", () => {
   assert.match(portal, /setTimeout\(\(\) => setFeatureTourCurrent\(next\), 160\);/);
 });
 
-test("Ask VERA hands off with the question already asked", () => {
-  assert.match(portal, /new CustomEvent\("vera:open", \{\s*\n?\s*detail: \{ ask:/);
-  const chat = fs.readFileSync(path.join(here, "..", "Vera", "VeraChat.jsx"), "utf8");
-  assert.match(chat, /pendingAskRef\.current = ask;/, "the chat accepts a seeded question");
-  assert.match(chat, /pendingAskRef\.current = "";\s*\n\s*send\(ask\);/, "…and sends it once");
+test("Ask VERA opens the central VERA, with the step's question on screen", () => {
+  // The central VERA's widget (components/VeraPlugin) can't be handed a question,
+  // so the step shows it ("Try asking VERA: …") and the button only opens VERA.
+  assert.match(portal, /openEswmpVera\(\);/);
+  assert.match(portal, /Try asking VERA: “\{step\.ask\}”/);
+  // Never the window "vera:open" event: that is what the widget SENDS once its
+  // panel has opened, so dispatching it would only fool the open/close listeners.
+  assert.doesNotMatch(portal, /new CustomEvent\("vera:open"/);
 });

@@ -1,10 +1,17 @@
-// VERA — Virtual Environmental Response Assistant (SLF Portal chatbot) API.
+// VERA — ESWMP's own VERA features API.
 //
-// Portal-user + admin facing (requireAnyAuth). VERA answers portal/workflow
-// questions grounded in a public knowledge base (utils/veraKnowledge.js), reusing
-// the existing Automation Agent provider layer to phrase answers when a model is
-// configured — and falling back to rule-based knowledge-base answers when it is
-// not, so VERA is always useful.
+// The CHAT is no longer here: the SLF Portal, the admin app and the sign-in pages
+// show the central VERA (embr3-onlinesystems.cloud) through the VERA plugin
+// (routes/veraPluginRoutes.js, components/VeraPlugin/EswmpVera.jsx). What stays is
+// what ESWMP itself uses VERA for: POST /chat answers the in-page "VERA Assessment"
+// panels of the upload previews and Bulk Organize Cells (one question, no chat
+// window), plus onboarding, notifications, insights, readiness and the admin
+// backlog/log views.
+//
+// Portal-user + admin facing (requireAnyAuth). Answers are grounded in ESWMP's
+// knowledge base (utils/veraKnowledge.js), reusing the Automation Agent provider
+// layer when a model is configured and falling back to rule-based knowledge-base
+// answers when it is not.
 //
 // Security posture:
 //   • Authenticated only; no anonymous access.
@@ -35,12 +42,10 @@ const agent = require("../utils/automationAgent");
 const vera = require("../utils/veraAssistant");
 const veraDev = require("../utils/veraDevInsights");
 const portalReadiness = require("../utils/portalReadiness");
-const { SUPPORT_EMAIL: PUBLIC_SUPPORT_EMAIL } = require("../utils/veraAuthKnowledge");
 const veraPageData = require("../utils/veraPageData");
 const veraPortalFacts = require("../utils/veraPortalFacts");
 const { isDeveloper } = require("../utils/developerIdentity");
 const { sanitizeError } = require("../utils/aiErrors");
-const { ASSISTANT_NAME, ASSISTANT_FULL_NAME } = require("../utils/veraKnowledge");
 
 const VERA_ENABLED = () => String(process.env.VERA_ENABLED ?? "true").toLowerCase() !== "false";
 const VERA_USER_DAILY_LIMIT = () => Number(process.env.VERA_USER_DAILY_LIMIT) || 200;
@@ -153,38 +158,6 @@ function appLogToVeraLog(log) {
   };
 }
 
-// ── GET /api/vera/status ──────────────────────────────────────────────────────
-// Safe booleans + starter content only. NEVER leaks the key or config secrets.
-router.get("/status", requireAnyAuth, async (req, res) => {
-  const ctx = vera.contextFor(req.user?.role);
-  try {
-    const settings = await loadSettings();
-    const a = settings.automationAgent || {};
-    const operational = VERA_ENABLED() && agent.isOperational(a);
-    res.json({
-      enabled: VERA_ENABLED(),
-      // "model" when a provider is live, "fallback" when VERA answers from the KB.
-      mode: operational ? "model" : "fallback",
-      realm: ctx.realm, // "portal" | "admin"
-      name: ASSISTANT_NAME,
-      fullName: ASSISTANT_FULL_NAME,
-      greeting: ctx.greeting,
-      starterQuestions: ctx.starters,
-    });
-  } catch (e) {
-    // Never fail the widget on a status hiccup — default to fallback mode.
-    res.json({
-      enabled: true,
-      mode: "fallback",
-      realm: ctx.realm,
-      name: ASSISTANT_NAME,
-      fullName: ASSISTANT_FULL_NAME,
-      greeting: ctx.greeting,
-      starterQuestions: ctx.starters,
-    });
-  }
-});
-
 // ── VERA onboarding "Do not show again" ───────────────────────────────────────
 // Persisted per user, server-side. localStorage alone was not enough: logout calls
 // secureStorage.clearAll() → localStorage.clear(), which erased the opt-out, so the
@@ -195,135 +168,6 @@ function onboardingModelFor(role) {
     ? require("../models/UserPortal")
     : require("../models/User");
 }
-
-// ── PUBLIC (unauthenticated) VERA for the auth pages ──────────────────────────
-// Lets a locked-out portal user get recovery help BEFORE they can sign in, which is
-// exactly when they need it and exactly when every other VERA route is unreachable.
-//
-// Deliberate constraints, because this is the only tokenless AI surface:
-//   * Role is hard-coded "public" — a caller cannot ask for another realm's KB.
-//   * NO database lookup of any kind. Nothing here can confirm whether an email is
-//     registered or what an account's state is, so it cannot be used to enumerate
-//     accounts.
-//   * Conversation history is accepted for continuity but never persisted, and the
-//     transcript is never written to UsageLog (metadata only), since an anonymous
-//     visitor cannot consent to logging.
-//   * The global veraLimiter already applies to /api/vera; this adds a tighter
-//     per-IP ceiling of its own.
-const publicChatHits = new Map(); // ip -> { count, resetAt }
-const PUBLIC_CHAT_WINDOW_MS = 10 * 60 * 1000;
-const PUBLIC_CHAT_MAX = Number(process.env.VERA_PUBLIC_CHAT_MAX || 20);
-
-function publicChatThrottled(ip) {
-  const now = Date.now();
-  const key = String(ip || "unknown");
-  const rec = publicChatHits.get(key);
-  if (!rec || now > rec.resetAt) {
-    publicChatHits.set(key, { count: 1, resetAt: now + PUBLIC_CHAT_WINDOW_MS });
-    // Opportunistic sweep so the map cannot grow without bound.
-    if (publicChatHits.size > 5000) {
-      for (const [k, v] of publicChatHits) if (now > v.resetAt) publicChatHits.delete(k);
-    }
-    return false;
-  }
-  rec.count += 1;
-  return rec.count > PUBLIC_CHAT_MAX;
-}
-
-// Which side of the app an auth page belongs to — "admin-login", "admin-signup",
-// "admin-forgot-password" are the admin side; every other page is the portal's.
-const authSideOf = (page) => (/^admin/i.test(String(page || "")) ? "admin" : "portal");
-const shownOnSide = (settings, side) =>
-  side === "admin" ? settings?.veraOnAdminLogin !== false : settings?.veraOnPortalLogin !== false;
-
-router.post("/public-chat", async (req, res) => {
-  const settings = await loadSettings().catch(() => null);
-  // Off for this side in VERA's settings ("VERA on the sign-in pages"): the
-  // widget is not rendered there, and a direct call is refused the same way.
-  if (!VERA_ENABLED() || !shownOnSide(settings, authSideOf(req.body?.page))) {
-    return res.status(200).json({
-      ok: false,
-      code: "disabled",
-      message: `VERA is currently unavailable. Please email ${PUBLIC_SUPPORT_EMAIL} for help with your account.`,
-    });
-  }
-  if (publicChatThrottled(req.ip)) {
-    return res.status(429).json({
-      ok: false,
-      code: "rate_limited",
-      message: `You've sent a lot of messages in a short time. Please wait a few minutes, or email ${PUBLIC_SUPPORT_EMAIL} for direct help.`,
-    });
-  }
-
-  const message = vera.sanitizeInput(String(req.body?.message || ""));
-  if (!message) {
-    return res.status(400).json({ ok: false, code: "empty", message: "Please type your question." });
-  }
-  const history = Array.isArray(req.body?.history) ? req.body.history.slice(-6) : [];
-  const page = String(req.body?.page || "").slice(0, 40);
-
-  const a = settings?.automationAgent || {};
-  const started = Date.now();
-
-  try {
-    const result = await vera.answer({
-      message,
-      history,
-      page,
-      agentConfig: a,
-      role: "public", // hard-coded: never taken from the request
-    });
-    // Metadata only — an anonymous visitor's message is never stored, regardless of
-    // the configured logging level.
-    UsageLog.create({
-      userRole: "public",
-      feature: "vera_public_chat",
-      model: usageModelOf(result, a),
-      success: true,
-      durationMs: Date.now() - started,
-      inputTokens: result.inputTokens || 0,
-      outputTokens: result.outputTokens || 0,
-      dataCategories: ["account-recovery-help"],
-    }).catch(() => {});
-    return res.json({ ok: true, answer: result.answer, source: result.source });
-  } catch (err) {
-    // Degrade to the rule-based answer so a locked-out user still gets help.
-    let fallback = "";
-    try { fallback = vera.fallbackFor(message, "public"); } catch { /* ignore */ }
-    UsageLog.create({
-      userRole: "public",
-      feature: "vera_public_chat",
-      success: false,
-      durationMs: Date.now() - started,
-      dataCategories: ["account-recovery-help"],
-      errorMessage: sanitizeError(err).message,
-    }).catch(() => {});
-    return res.json({
-      ok: true,
-      answer: fallback || `I couldn't reach my assistant service. For account help, email ${PUBLIC_SUPPORT_EMAIL}.`,
-      source: "fallback",
-      degraded: true,
-    });
-  }
-});
-
-// Starter content for the public widget — static, no account data — and whether
-// the widget is shown on each side's sign-in pages.
-router.get("/public-status", async (_req, res) => {
-  const ctx = vera.contextFor("public");
-  const settings = await loadSettings().catch(() => null);
-  res.json({
-    enabled: VERA_ENABLED(),
-    showOnAdminLogin: VERA_ENABLED() && shownOnSide(settings, "admin"),
-    showOnPortalLogin: VERA_ENABLED() && shownOnSide(settings, "portal"),
-    realm: "public",
-    name: ASSISTANT_NAME,
-    fullName: ASSISTANT_FULL_NAME,
-    greeting: ctx.greeting,
-    starterQuestions: ctx.starters,
-    supportEmail: PUBLIC_SUPPORT_EMAIL,
-  });
-});
 
 // ── GET /api/vera/portal-readiness ────────────────────────────────────────────
 // A portal user's own outstanding items ("backlogs") that would stop a Data Entry

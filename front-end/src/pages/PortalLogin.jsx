@@ -19,7 +19,7 @@ import PinInput from "../components/PinInput";
 import bgEmb from "../assets/bgemb.webp";
 import "./Auth.css";
 import { AuthHolidayDecor } from "../components/holiday/HolidayDecor";
-import VeraAuthAssistant, { reportVeraAuthIssue } from "../components/VeraAuthAssistant";
+import EswmpVera from "../components/VeraPlugin/EswmpVera";
 
 const { Title, Text } = Typography;
 
@@ -124,12 +124,6 @@ export default function PortalLogin() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Maintenance disables sign-in AND password recovery, so offer VERA the moment
-  // that state is known rather than after the user has tried and failed.
-  useEffect(() => {
-    if (portalMaintenanceActive) reportVeraAuthIssue("maintenance");
-  }, [portalMaintenanceActive]);
-
   useEffect(() => {
     if (!credentialModalOpen || !pendingCredentialLogin?.user) return;
     const user = pendingCredentialLogin.user;
@@ -186,17 +180,12 @@ export default function PortalLogin() {
         const handledAsPlanningUnit = await tryPlanningUnitLogin(values);
         if (handledAsPlanningUnit) return;
       }
-      // Offer VERA alongside the error dialog: the modal states WHAT went wrong,
-      // the hint offers help working out what to do about it.
       if (!navigator.onLine) {
         showError({ type: "offline", title: "You're Offline", message: "It seems you are not connected to the internet. Please check your connection and try again." });
-        reportVeraAuthIssue("offline");
       } else if (status === 429) {
         showError({ type: "warning", title: "Too Many Attempts", message: err.response?.data?.message || "Too many login attempts. Please wait a few minutes and try again." });
-        reportVeraAuthIssue("rate_limited");
       } else {
         showError({ type: "error", title: "Login Failed", message: err.response?.data?.message || "Something went wrong" });
-        reportVeraAuthIssue("login_failed");
       }
     } finally {
       loginInFlight.current = false;
@@ -809,7 +798,7 @@ export default function PortalLogin() {
           )}
         </Form>
       </Modal>
-      <VeraAuthAssistant page="portal-login" />
+      <EswmpVera variant="public" side="portal" />
     </div>
   );
 }
