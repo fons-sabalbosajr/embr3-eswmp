@@ -11,8 +11,8 @@
  * answers at that user's level. Public pages are guests: library answers only, and they show VERA only
  * while that side's "VERA on the sign-in pages" switch is on (GET /api/vera-plugin/public-config).
  *
- * ESWMP's look: the "Ask VERA" pill inside a border beam with VERA's animated flame (eswmpVera.css), as
- * the built-in chat had; it opens VERA's panel and hides while the panel is open. The panel takes
+ * ESWMP's look: the "Ask VERA" pill inside a border beam (eswmpVera.css), as the built-in chat had, with
+ * VERA's bot avatar (VeraBot.jsx); it opens VERA's panel and hides while the panel is open. The panel takes
  * ESWMP's antd colours and light/dark mode. Other code opens VERA with openEswmpVera() (openEswmpVera.js).
  *
  * front-end/.env.production:
@@ -20,13 +20,13 @@
  * front-end/.env (local development only, a VERA running on your PC):
  *   VITE_VERA_WIDGET_SRC=http://localhost:5000/api/chat/widget.js
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { theme as antdTheme } from "antd";
 import { BorderBeam } from "border-beam";
 import api from "../../api";
 import VeraPlugin from "../../vera-plugin/VeraPlugin.jsx";
 import { onVeraOpenChange } from "../../vera-plugin/veraPlugin.js";
-import { VeraFlame } from "../vera/VeraMark";
+import VeraBot from "./VeraBot.jsx";
 import { openEswmpVera } from "./openEswmpVera.js";
 import "./eswmpVera.css";
 
@@ -79,10 +79,24 @@ function usePublicSideOn(isPublic, side) {
   return isPublic ? on : true;
 }
 
-/** The launcher: ESWMP's "Ask VERA" pill, hidden while VERA's panel is open. */
+/**
+ * The launcher: ESWMP's "Ask VERA" pill with VERA's bot avatar (her face, as in her chat panel), hidden
+ * while VERA's panel is open. She winks when the button appears, smiles on hover and after the panel
+ * closes, then settles.
+ */
 function Launcher({ mode, accent, sub, isPublic }) {
   const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState(false);
+  const [greet, setGreet] = useState("wink");
+  const seen = useRef(false);
   useEffect(() => onVeraOpenChange(setOpen), []);
+  useEffect(() => {
+    if (open) return undefined;
+    setGreet(seen.current ? "happy" : "wink");
+    seen.current = true;
+    const t = setTimeout(() => setGreet("neutral"), 2200);
+    return () => clearTimeout(t);
+  }, [open]);
   if (open) return null;
   return (
     <div className={`eswmp-vera${isPublic ? " eswmp-vera--public" : ""}`} data-theme={mode} style={{ "--ev-accent": accent }}>
@@ -92,8 +106,12 @@ function Launcher({ mode, accent, sub, isPublic }) {
           className="eswmp-vera__launcher"
           aria-label="Open VERA, the Virtual Environmental Response Assistant"
           onClick={() => openEswmpVera()}
+          onMouseEnter={() => setHover(true)}
+          onMouseLeave={() => setHover(false)}
+          onFocus={() => setHover(true)}
+          onBlur={() => setHover(false)}
         >
-          <VeraFlame size={36} state="burning" theme={mode} glow={false} label="" />
+          <VeraBot size={38} mood={hover ? "happy" : greet} theme={mode} label="VERA" />
           <span className="eswmp-vera__text">
             <span className="eswmp-vera__label">Ask VERA</span>
             <span className="eswmp-vera__sub">{sub}</span>

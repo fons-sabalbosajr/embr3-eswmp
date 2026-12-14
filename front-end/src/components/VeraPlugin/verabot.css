@@ -1,0 +1,66 @@
+/*!
+ * ESWMP ↔ VERA plugin · VERA's bot avatar (VeraBot.jsx) · plugin v1.4.0
+ * Copied into embr3-eswmp by integrations/vera-plugin/install.mjs (VERA repo). Edit it there.
+ * Plain CSS motion (ESWMP has no framer-motion). Transforms on SVG groups use the 100×100 view box, so
+ * "50% 92%" is the base of the flame.
+ */
+.verabot { position: relative; display: inline-block; flex: none; line-height: 0; -webkit-tap-highlight-color: transparent; }
+.verabot svg { display: block; overflow: visible; }
+
+.verabot-body,
+.verabot-tilt,
+.verabot-ground { transform-box: view-box; transform-origin: 50% 92%; }
+.verabot-ground { transform-origin: 50% 96%; }
+.verabot-tilt { transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.verabot-face { transition: transform 0.25s ease-out; }
+
+/* Moods ease between shapes where the browser can transition SVG paths. */
+.verabot-morph { transition: d 0.32s cubic-bezier(0.34, 1.3, 0.64, 1), opacity 0.2s ease; }
+.verabot-fade { transition: opacity 0.2s ease; }
+
+.verabot-eyes { transform-box: fill-box; transform-origin: center; transition: transform 0.08s ease, opacity 0.15s ease; }
+.verabot-eyes.is-blink { transform: scaleY(0.12); }
+
+/* Body: a gentle bob at rest; hops, jumps, shakes, dozes or droops with the mood. */
+.verabot-body--bob { animation: vbBob 3s ease-in-out infinite; }
+.verabot-body--hop { animation: vbHop 0.62s ease-in-out infinite; }
+.verabot-body--jump { animation: vbJump 0.5s ease-out 1; }
+.verabot-body--shake { animation: vbShake 1.25s ease-in-out infinite; }
+.verabot-body--doze { animation: vbDoze 3.6s ease-in-out infinite; }
+.verabot-body--droop { animation: vbDroop 3s ease-in-out infinite; }
+.verabot-ground--bob { animation: vbGround 3s ease-in-out infinite; }
+.verabot-ground--hop { animation: vbGroundHop 0.62s ease-in-out infinite; }
+
+@keyframes vbBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.2px); } }
+@keyframes vbHop { 0%, 100% { transform: translateY(0) scale(1, 1); } 35% { transform: translateY(-9px) scale(0.97, 1.04); } 70% { transform: translateY(0) scale(1.04, 0.96); } }
+@keyframes vbJump { 0%, 100% { transform: translateY(0) scale(1); } 45% { transform: translateY(-5px) scale(1.05); } }
+@keyframes vbShake { 0%, 72%, 100% { transform: translateX(0); } 76% { transform: translateX(-0.8px); } 82% { transform: translateX(0.8px); } 88% { transform: translateX(-0.6px); } 94% { transform: translateX(0.6px); } }
+@keyframes vbDoze { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(1.2px) scaleY(0.97); } }
+@keyframes vbDroop { 0%, 100% { transform: translateY(1.5px); } 50% { transform: translateY(2.2px); } }
+@keyframes vbGround { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.91); } }
+@keyframes vbGroundHop { 0%, 100% { transform: scaleX(1); opacity: 1; } 35% { transform: scaleX(0.7); opacity: 0.5; } }
+
+.verabot-hearts { transform-box: fill-box; transform-origin: center; animation: vbHeart 0.8s ease-in-out infinite; }
+@keyframes vbHeart { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+/* Extras: tear, Zzz, sparkles, thinking dots. */
+.verabot-tear { animation: vbTear 1.8s ease-in infinite; transform-box: fill-box; }
+@keyframes vbTear { 0% { transform: translateY(-2px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(16px); opacity: 0; } }
+.verabot-zzz text { animation: vbZ 2.4s ease-in-out infinite; opacity: 0; transform-box: fill-box; }
+.verabot-zzz text:nth-child(2) { animation-delay: 0.5s; }
+.verabot-zzz text:nth-child(3) { animation-delay: 1s; }
+@keyframes vbZ { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -6px); } }
+.verabot-sparkle path { animation: vbSpark 1.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.verabot-sparkle path:nth-child(2) { animation-delay: 0.3s; }
+.verabot-sparkle path:nth-child(3) { animation-delay: 0.6s; }
+@keyframes vbSpark { 0%, 100% { transform: scale(0.4); opacity: 0.3; } 50% { transform: scale(1.15); opacity: 1; } }
+.verabot-dots circle { animation: vbDot 1.2s ease-in-out infinite; }
+.verabot-dots circle:nth-of-type(2) { animation-delay: 0.2s; }
+.verabot-dots circle:nth-of-type(3) { animation-delay: 0.4s; }
+@keyframes vbDot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .verabot-body, .verabot-ground, .verabot-hearts, .verabot-tear, .verabot-zzz text, .verabot-sparkle path, .verabot-dots circle { animation: none !important; }
+  .verabot-zzz text { opacity: 1; }
+  .verabot-tilt, .verabot-face, .verabot-morph, .verabot-eyes { transition: none; }
+}

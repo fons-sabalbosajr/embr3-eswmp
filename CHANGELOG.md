@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.1] — 2026-12-14
+
+### Changed — VERA's face on the "Ask VERA" button
+- **The floating "Ask VERA" button shows VERA's bot avatar** (the flame with a
+  face, as in her chat panel) instead of the plain flame, on the SLF Portal,
+  the admin app and the sign-in pages. She winks when the button appears,
+  smiles on hover and after the chat closes, follows the pointer with her eyes
+  and dozes when the page is idle. CSS animation only (new
+  `components/VeraPlugin/VeraBot.jsx`, `verabot.css`, `veraFlamePath.js`);
+  reduced-motion settings are respected.
+
 ## [1.14.0] — 2026-12-14
 
 ### Changed — VERA's chat is now the central VERA

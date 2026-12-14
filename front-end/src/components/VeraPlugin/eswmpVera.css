@@ -2,8 +2,8 @@
  * ESWMP ↔ VERA plugin · the "Ask VERA" launcher · plugin v1.4.0
  * Copied into embr3-eswmp by integrations/vera-plugin/install.mjs (VERA repo). Edit it there.
  *
- * The launcher of ESWMP's former built-in chat (SLFPortal/Vera/VeraChat.css), unchanged in look: a pill
- * inside a border beam with VERA's flame, bottom-right; on phones the flame alone in a round button.
+ * The launcher of ESWMP's former built-in chat (SLFPortal/Vera/VeraChat.css): a pill inside a border
+ * beam with VERA's bot avatar (VeraBot.jsx), bottom-right; on phones the avatar alone in a round button.
  * The bottom-right corner is a stack: this launcher (bottom 32) sits under the SLF Portal's Messages
  * button (.slf-msg-fab, bottom 92, SLFPortal.css). EswmpVera.jsx sets the accent (--ev-accent) from antd.
  *
